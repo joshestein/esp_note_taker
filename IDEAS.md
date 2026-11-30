@@ -11,3 +11,4 @@ Random ideas to test / iterate on:
 9. Some sort of audio diary, when starting with note with explicit date.
 10. OTA firmware updates
 11. On-device web-server for controlling configuration
+12. Calendar integration, with natural language for appointments ('next Wed at 2pm')
