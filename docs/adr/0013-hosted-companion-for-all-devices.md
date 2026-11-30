@@ -28,7 +28,7 @@ There is one system, not two. The Operator's device uses the same path as a frie
 - TLS is necessary. The token and the audio cross public networks. A public DNS name replaces mDNS.
 - The 1:1 invariant ends. Capture names are unique for one device only, so the Companion needs a namespace for each device.
 - The speech-to-text engine must run on Linux. `parakeet-mlx` cannot.
-- The mDNS reason against Docker in ADR 0008 ends.
+- The mDNS reason against Docker in ADR 0008 ends. Docker is still not used: the Companion runs as a systemd service with a `uv` venv behind Caddy, the same as the Operator's other apps on the server.
 - The Keyword hand-off in ADR 0012 writes a file on the Operator's Mac. A rented server cannot do that. It needs a new route.
 - The web page puts friends' private text on the public internet. It needs an auth gate before any friend's text is on it. The method is not decided.
 - The Operator has an operations duty with no end date. If the server stops, devices still record and keep audio, but get no Transcripts.
