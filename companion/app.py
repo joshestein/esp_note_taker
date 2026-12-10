@@ -89,6 +89,14 @@ def send_keyword(capture, text):
         print(f"{keyword.name} in {capture} failed: {e}", flush=True)
 
 
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def transcribe_worker(model):
     while True:
         capture = JOBS.get()
@@ -155,6 +163,7 @@ def upload_capture(capture):
             file.flush()
             os.fsync(file.fileno())
         tmp_name.replace(final_name)
+        sync_directory(final_name.parent)
     except Exception:
         # Dropped upload / write error: never leave a stray .part or commit a
         # partial file. Device leaves it unsynced and retries next sync.
