@@ -109,34 +109,39 @@ def sync_directory(path):
         os.close(fd)
 
 
+def transcribe_capture(model, device, capture):
+    try:
+        audio_path = device_dir(device, "captures") / f"{capture}.wav"
+        final = device_dir(device, "transcripts") / f"{capture}.txt"
+        tmp = final.with_name(final.name + ".part")
+        text = stt.transcribe(model, audio_path)
+        with tmp.open("w") as file:
+            file.write(text + "\n")
+            file.flush()
+            os.fsync(file.fileno())
+        tmp.replace(final)  # atomic: GET /transcripts lists it only when complete
+        sync_directory(final.parent)
+        # A re-upload that transcribes clears its old quarantined copy.
+        broken = device_dir(device, "broken")
+        (broken / f"{capture}.wav").unlink(missing_ok=True)
+        (broken / f"{capture}.err").unlink(missing_ok=True)
+    except Exception as e:
+        # The full text goes to the .err file.
+        reason = (str(e).strip().splitlines() or [type(e).__name__])[-1]
+        print(f"Broken Capture {capture}, quarantined: {reason}", flush=True)
+        try:
+            quarantine(device, capture)
+        except Exception as q:
+            print(f"Could not quarantine {capture}: {q}", flush=True)
+    else:
+        send_keyword(device, capture, text)
+
+
 def transcribe_worker(model):
     while True:
         device, capture = JOBS.get()
         try:
-            audio_path = device_dir(device, "captures") / f"{capture}.wav"
-            final = device_dir(device, "transcripts") / f"{capture}.txt"
-            tmp = final.with_name(final.name + ".part")
-            text = stt.transcribe(model, audio_path)
-            with tmp.open("w") as file:
-                file.write(text + "\n")
-                file.flush()
-                os.fsync(file.fileno())
-            tmp.replace(final)  # atomic: GET /transcripts lists it only when complete
-            sync_directory(final.parent)
-            # A re-upload that transcribes clears its old quarantined copy.
-            broken = device_dir(device, "broken")
-            (broken / f"{capture}.wav").unlink(missing_ok=True)
-            (broken / f"{capture}.err").unlink(missing_ok=True)
-        except Exception as e:
-            # The full text goes to the .err file.
-            reason = (str(e).strip().splitlines() or [type(e).__name__])[-1]
-            print(f"Broken Capture {capture}, quarantined: {reason}", flush=True)
-            try:
-                quarantine(device, capture)
-            except Exception as q:
-                print(f"Could not quarantine {capture}: {q}", flush=True)
-        else:
-            send_keyword(device, capture, text)
+            transcribe_capture(model, device, capture)
         finally:
             JOBS.task_done()
 
