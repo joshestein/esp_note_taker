@@ -397,6 +397,9 @@ static int list_unsynced(void) {
   return count;
 }
 
+// Keep a connection failure distinct from a local read or upload failure.
+#define POST_CONNECT_FAILED (-2)
+
 // Returns the HTTP status, or a negative value if the request never completed.
 static int post_capture(esp_http_client_handle_t client, const char *base_url,
                         const char *path, const char *name) {
@@ -423,7 +426,7 @@ static int post_capture(esp_http_client_handle_t client, const char *base_url,
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "Connect failed for %s: %s", name, esp_err_to_name(err));
     fclose(file);
-    return -1;
+    return POST_CONNECT_FAILED;
   }
 
   int status = -1;
@@ -455,7 +458,7 @@ static int post_capture(esp_http_client_handle_t client, const char *base_url,
 }
 
 // Uploads every unsynced Capture, oldest-first. Returns false only on a
-// session-level failure (401) -- a per-file failure is counted and skipped, so
+// session-level failure (auth or unavailable service) -- a per-file failure is counted and skipped, so
 // that one unsendable Capture cannot become a poison pill that aborts every
 // future sync and silently blocks everything behind it (see CONTEXT.md).
 static bool upload_captures(esp_http_client_handle_t client,
@@ -486,6 +489,10 @@ static bool upload_captures(esp_http_client_handle_t client,
       }
     }
 
+    if (status == POST_CONNECT_FAILED || status == 502 || status == 503) {
+      result.error = SYNC_ERR_NO_COMPANION;
+      return false;
+    }
     if (status == 401) {
       ESP_LOGE(TAG, "Unauthorized: token mismatch");
       result.error = SYNC_ERR_UNAUTHORIZED;
@@ -609,13 +616,15 @@ static void download_transcripts(esp_http_client_handle_t client,
   esp_http_client_set_method(client, HTTP_METHOD_GET);
 
   if (esp_http_client_open(client, 0) != ESP_OK) {
+    result.error = SYNC_ERR_NO_COMPANION;
     ESP_LOGE(TAG, "Cannot fetch transcript list");
     return;
   }
 
-  esp_http_client_fetch_headers(client);
+  const int64_t length = esp_http_client_fetch_headers(client);
   const int status = esp_http_client_get_status_code(client);
-  if (status != 200) {
+  if (length < 0 || status != 200) {
+    result.error = status == 401 ? SYNC_ERR_UNAUTHORIZED : SYNC_ERR_NO_COMPANION;
     ESP_LOGW(TAG, "Transcript list unavailable (status %d)", status);
     esp_http_client_close(client);
     return;
