@@ -18,7 +18,7 @@ from keywords import KEYWORDS, parse
 
 app = Flask(__name__)
 # Max upload size is 32 MB
-app.config['MAX_CONTENT_LENGTH'] = 32 * 1000 * 1000
+app.config["MAX_CONTENT_LENGTH"] = 32 * 1000 * 1000
 # Longest gap between upload chunks before the upload is treated as dead.
 UPLOAD_STALL_TIMEOUT_S = 30
 
@@ -96,8 +96,7 @@ def send_keyword(device, capture, text):
             print(f"{keyword.name} from {device}/{capture}: {match.text}", flush=True)
         else:
             print(
-                f"{keyword.name} in {device}/{capture} skipped: "
-                f"{keyword.service} is not set up",
+                f"{keyword.name} in {device}/{capture} skipped: {keyword.service} is not set up",
                 flush=True,
             )
     except Exception as e:
@@ -178,16 +177,17 @@ def enqueue_pending():
             receipt = transcripts / f"{wav.stem}.sha256"
             digest = wav_digest(wav)
             ready = (transcripts / f"{wav.stem}.txt").exists()
-            if (receipt.exists() and receipt.read_text() != digest) or (
-                ready and not receipt.exists()
-            ):
+            if (receipt.exists() and receipt.read_text() != digest) or (ready and not receipt.exists()):
                 # Old releases could replace the WAV after transcription.
                 # Preserve the old transcript and transcribe these bytes separately.
                 stem = "recovered_" + uuid4().hex[:16]
                 new_wav = captures / f"{stem}.wav"
-                if (new_wav.exists() or (transcripts / f"{stem}.txt").exists()
-                        or (transcripts / f"{stem}.sha256").exists()
-                        or (captures.parent / "broken" / new_wav.name).exists()):
+                if (
+                    new_wav.exists()
+                    or (transcripts / f"{stem}.txt").exists()
+                    or (transcripts / f"{stem}.sha256").exists()
+                    or (captures.parent / "broken" / new_wav.name).exists()
+                ):
                     raise FileExistsError(new_wav)
                 app.logger.warning("Recovering conflicting capture %s as %s", wav, new_wav.name)
                 wav.rename(new_wav)

@@ -26,9 +26,7 @@ def load_model(threads: int):
     opts = rt.SessionOptions()
     opts.intra_op_num_threads = threads
     opts.inter_op_num_threads = 1
-    return onnx_asr.load_model(
-        MODEL_ID, sess_options=opts, providers=["CPUExecutionProvider"]
-    )
+    return onnx_asr.load_model(MODEL_ID, sess_options=opts, providers=["CPUExecutionProvider"])
 
 
 def read_wav(path: Path) -> tuple[np.ndarray, int]:
@@ -38,10 +36,7 @@ def read_wav(path: Path) -> tuple[np.ndarray, int]:
     """
     with wave.open(str(path), "rb") as w:
         if w.getnchannels() != 1 or w.getsampwidth() != 2:
-            raise ValueError(
-                f"expected mono 16-bit PCM, got {w.getnchannels()} channel(s), "
-                f"{8 * w.getsampwidth()}-bit"
-            )
+            raise ValueError(f"expected mono 16-bit PCM, got {w.getnchannels()} channel(s), {8 * w.getsampwidth()}-bit")
         rate = w.getframerate()
         frame_count = w.getnframes()
         frames = w.readframes(frame_count)
@@ -80,9 +75,5 @@ def transcribe(model, path: Path) -> str:
     min_n = int(FRAME_S * rate)
     # One piece at a time: a batch would hold every piece's activations at once.
     # A piece shorter than one frame holds no speech (an empty WAV has none).
-    texts = (
-        model.recognize(audio[a:b], sample_rate=rate).strip()
-        for a, b in zip(cuts, cuts[1:])
-        if b - a >= min_n
-    )
+    texts = (model.recognize(audio[a:b], sample_rate=rate).strip() for a, b in zip(cuts, cuts[1:]) if b - a >= min_n)
     return " ".join(t for t in texts if t)

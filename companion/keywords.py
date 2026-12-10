@@ -8,9 +8,7 @@ from dataclasses import dataclass, field
 
 # Hesitation sounds ("Uh", "Um,", "Hmm..."): meaningless anywhere, so removed
 # everywhere, with their trailing punctuation.
-_DISFLUENCY = re.compile(
-    r"\b(?:u+h+|u+m+|uhm+|e+r+m+|e+r+|a+h+|h+m+|m+m+)\b[,.…!?]*\s*", re.IGNORECASE
-)
+_DISFLUENCY = re.compile(r"\b(?:u+h+|u+m+|uhm+|e+r+m+|e+r+|a+h+|h+m+|m+m+)\b[,.…!?]*\s*", re.IGNORECASE)
 
 # Discourse words: meaningless only at the start ("So, to do ..."), not in the
 # middle ("I like eggs").
@@ -43,7 +41,7 @@ class Keyword:
 KEYWORDS = [
     Keyword("to do", r"to[\s-]?do", "gtasks-sync", strip_period=True),
     Keyword("note", r"note", "keep-sync"),
-    Keyword("project", r"projects?","keep-sync", {"append_to": PROJECTS_NOTE}, strip_period=True),
+    Keyword("project", r"projects?", "keep-sync", {"append_to": PROJECTS_NOTE}, strip_period=True),
 ]
 
 

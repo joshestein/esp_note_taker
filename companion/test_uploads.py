@@ -20,8 +20,12 @@ class UploadsTest(unittest.TestCase):
         self.token = devices.add(registry, "test")
         spec = importlib.util.spec_from_file_location("test_companion_app", Path(__file__).with_name("app.py"))
         self.server = importlib.util.module_from_spec(spec)
-        with patch.object(config, "DATA", root), patch.object(config, "DEVICES_FILE", registry), \
-                patch("stt.load_model"), patch("threading.Thread.start"):
+        with (
+            patch.object(config, "DATA", root),
+            patch.object(config, "DEVICES_FILE", registry),
+            patch("stt.load_model"),
+            patch("threading.Thread.start"),
+        ):
             spec.loader.exec_module(self.server)
         self.client = self.server.app.test_client()
         self.wav = root / "test/captures/note_0001.wav"
@@ -29,8 +33,9 @@ class UploadsTest(unittest.TestCase):
         self.receipt = self.txt.with_suffix(".sha256")
 
     def upload(self, body):
-        return self.client.post("/captures/note_0001.wav", data=body,
-                                headers={"Authorization": f"Bearer {self.token}"}).status_code
+        return self.client.post(
+            "/captures/note_0001.wav", data=body, headers={"Authorization": f"Bearer {self.token}"}
+        ).status_code
 
     def test_overlapping_uploads_keep_the_winning_body(self):
         barrier = Barrier(2)
@@ -38,8 +43,9 @@ class UploadsTest(unittest.TestCase):
         def submit(body):
             with self.server.app.test_client() as client:
                 barrier.wait(timeout=3)
-                response = client.post("/captures/note_0001.wav", data=body,
-                                       headers={"Authorization": f"Bearer {self.token}"})
+                response = client.post(
+                    "/captures/note_0001.wav", data=body, headers={"Authorization": f"Bearer {self.token}"}
+                )
                 return response.status_code, body
 
         with ThreadPoolExecutor(max_workers=2) as pool:
