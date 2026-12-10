@@ -138,6 +138,7 @@ def transcribe_capture(model, device, capture):
             os.fsync(file.fileno())
         tmp.replace(final)  # atomic: GET /transcripts lists it only when complete
         sync_directory(final.parent)
+        audio_path.unlink()
         # A re-upload that transcribes clears its old quarantined copy.
         broken = device_dir(device, "broken")
         (broken / f"{capture}.wav").unlink(missing_ok=True)

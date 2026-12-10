@@ -50,6 +50,24 @@ class UploadsTest(unittest.TestCase):
         self.assertEqual(self.server.JOBS.qsize(), 1)
         self.assertEqual(list(self.wav.parent.glob("*.part")), [])
 
+    def test_retry_during_and_after_transcription(self):
+        self.assertEqual(self.upload(b"first"), 200)
+
+        def recognize(model, path):
+            self.assertEqual(self.upload(b"first"), 200)
+            self.assertEqual(self.upload(b"second"), 409)
+            self.assertEqual(path.read_bytes(), b"first")
+            return "first transcript"
+
+        job = self.server.JOBS.get_nowait()
+        with patch("stt.transcribe", side_effect=recognize):
+            self.server.transcribe_capture(None, *job)
+        self.assertFalse(self.wav.exists())
+        self.assertEqual(self.upload(b"first"), 200)
+        self.assertEqual(self.upload(b"second"), 409)
+        self.assertTrue(self.server.JOBS.empty())
+        self.assertEqual(self.txt.read_text(), "first transcript\n")
+
     def test_retry_finishes_interrupted_upload_commit(self):
         self.receipt.write_text(hashlib.sha256(b"original").hexdigest())
         self.assertEqual(self.upload(b"different"), 409)
