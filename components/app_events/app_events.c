@@ -12,8 +12,7 @@ void app_events_set(EventBits_t bits) { xEventGroupSetBits(group, bits); }
 void app_events_clear(EventBits_t bits) { xEventGroupClearBits(group, bits); }
 
 EventBits_t app_events_wait(void) {
-  return xEventGroupWaitBits(group, APP_EVENT_BITS,
-                             pdTRUE,  /* Clear before returning. */
-                             pdFALSE, /* Any bit will do, not all of them. */
+  return xEventGroupWaitBits(group, APP_EVENT_BITS, pdTRUE, /* Clear before returning. */
+                             pdFALSE,                       /* Any bit will do, not all of them. */
                              portMAX_DELAY);
 }

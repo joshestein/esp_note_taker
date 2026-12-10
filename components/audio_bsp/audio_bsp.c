@@ -25,14 +25,12 @@ static i2s_chan_handle_t rx_handle = NULL;
 static esp_codec_dev_handle_t codec_handle = NULL;
 
 static esp_err_t i2s_driver_init(void) {
-  i2s_chan_config_t chan_cfg =
-      I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM, I2S_ROLE_MASTER);
+  i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM, I2S_ROLE_MASTER);
   chan_cfg.auto_clear = true; // Auto clear the legacy data in the DMA buffer
   ESP_ERROR_CHECK(i2s_new_channel(&chan_cfg, &tx_handle, &rx_handle));
   i2s_std_config_t std_cfg = {
       .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(SAMPLE_RATE),
-      .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT,
-                                                      I2S_SLOT_MODE_STEREO),
+      .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
       .gpio_cfg =
           {
               .mclk = I2S_MCLK_PIN,
@@ -75,8 +73,7 @@ static esp_err_t codec_init(void) {
       .bus_handle = i2c_bus_handle,
   };
   const audio_codec_ctrl_if_t *ctrl_if = audio_codec_new_i2c_ctrl(&i2c_cfg);
-  ESP_RETURN_ON_FALSE(ctrl_if, ESP_FAIL, TAG,
-                      "Failed to create I2C ctrl interface");
+  ESP_RETURN_ON_FALSE(ctrl_if, ESP_FAIL, TAG, "Failed to create I2C ctrl interface");
 
   /* Create data interface with I2S bus handle */
   audio_codec_i2s_cfg_t i2s_cfg = {
@@ -85,13 +82,11 @@ static esp_err_t codec_init(void) {
       .tx_handle = tx_handle,
   };
   const audio_codec_data_if_t *data_if = audio_codec_new_i2s_data(&i2s_cfg);
-  ESP_RETURN_ON_FALSE(data_if, ESP_FAIL, TAG,
-                      "Failed to create I2S data interface");
+  ESP_RETURN_ON_FALSE(data_if, ESP_FAIL, TAG, "Failed to create I2S data interface");
 
   /* Create ES8311 interface handle */
   const audio_codec_gpio_if_t *gpio_if = audio_codec_new_gpio();
-  ESP_RETURN_ON_FALSE(gpio_if, ESP_FAIL, TAG,
-                      "Failed to create GPIO interface");
+  ESP_RETURN_ON_FALSE(gpio_if, ESP_FAIL, TAG, "Failed to create GPIO interface");
 
   es8311_codec_cfg_t es8311_cfg = {
       .ctrl_if = ctrl_if,
@@ -109,8 +104,7 @@ static esp_err_t codec_init(void) {
       .mclk_div = MCLK_MULTIPLE,
   };
   const audio_codec_if_t *es8311_if = es8311_codec_new(&es8311_cfg);
-  ESP_RETURN_ON_FALSE(es8311_if, ESP_FAIL, TAG,
-                      "Failed to create ES8311 interface");
+  ESP_RETURN_ON_FALSE(es8311_if, ESP_FAIL, TAG, "Failed to create ES8311 interface");
 
   /* Create the top codec handle with ES8311 interface handle and data interface
    */
@@ -120,8 +114,7 @@ static esp_err_t codec_init(void) {
       .data_if = data_if,
   };
   codec_handle = esp_codec_dev_new(&dev_cfg);
-  ESP_RETURN_ON_FALSE(codec_handle, ESP_FAIL, TAG,
-                      "Failed to create codec handle");
+  ESP_RETURN_ON_FALSE(codec_handle, ESP_FAIL, TAG, "Failed to create codec handle");
   return ESP_OK;
 }
 
@@ -143,8 +136,7 @@ esp_err_t audio_bsp_record_start(void) {
   ESP_ERROR_CHECK((esp_err_t)esp_codec_dev_open(codec_handle, &sample_cfg));
 
   /* Set the initial volume and gain */
-  ESP_ERROR_CHECK(
-      (esp_err_t)esp_codec_dev_set_out_vol(codec_handle, VOICE_VOLUME));
+  ESP_ERROR_CHECK((esp_err_t)esp_codec_dev_set_out_vol(codec_handle, VOICE_VOLUME));
   ESP_ERROR_CHECK((esp_err_t)esp_codec_dev_set_in_gain(codec_handle, MIC_GAIN));
 
   /* Drop the mic power-up transient before real capture (see DISCARD_BYTES) */
@@ -156,10 +148,6 @@ esp_err_t audio_bsp_record_start(void) {
   return ESP_OK;
 }
 
-esp_err_t audio_bsp_record(void *data, size_t len) {
-  return (esp_err_t)esp_codec_dev_read(codec_handle, data, len);
-}
+esp_err_t audio_bsp_record(void *data, size_t len) { return (esp_err_t)esp_codec_dev_read(codec_handle, data, len); }
 
-esp_err_t audio_bsp_record_stop(void) {
-  return (esp_err_t)esp_codec_dev_close(codec_handle);
-}
+esp_err_t audio_bsp_record_stop(void) { return (esp_err_t)esp_codec_dev_close(codec_handle); }

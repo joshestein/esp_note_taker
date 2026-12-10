@@ -34,8 +34,7 @@ static lv_obj_t *deep_sleep_screen = NULL;
 #define BATTERY_SEGMENTS 5
 #define RING_DIAMETER 190
 #define RING_GAP_DEG 16
-#define RING_START_DEG                                                         \
-  270 // 12 o'clock (LVGL 0deg is 3 o'clock, +90 per quarter)
+#define RING_START_DEG 270 // 12 o'clock (LVGL 0deg is 3 o'clock, +90 per quarter)
 #define RING_WIDTH_EMPTY 2
 #define RING_WIDTH_FULL 9
 static lv_obj_t *battery_segments[BATTERY_SEGMENTS];
@@ -57,8 +56,7 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
   driver->EPD_Clear();
   for (int y = area->y1; y <= area->y2; y++) {
     for (int x = area->x1; x <= area->x2; x++) {
-      uint8_t color =
-          (*buffer < 0x7fff) ? DRIVER_COLOR_BLACK : DRIVER_COLOR_WHITE;
+      uint8_t color = (*buffer < 0x7fff) ? DRIVER_COLOR_BLACK : DRIVER_COLOR_WHITE;
       driver->EPD_DrawColorPixel(x, y, color);
       buffer++;
     }
@@ -79,9 +77,7 @@ static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
   lv_disp_flush_ready(disp);
 }
 
-static uint32_t tick_cb(void) {
-  return (uint32_t)(esp_timer_get_time() / 1000);
-}
+static uint32_t tick_cb(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
 // --- Screen builders ---------------------------------------------------------
 // The panel is 1-bit: flush_cb thresholds each RGB565 pixel to black/white, so
@@ -172,8 +168,7 @@ static lv_obj_t *build_message_screen(const char *text) {
 // Unlike the Idle and Recording screens, this one is rebuilt on every paint --
 // the Selection moves, so the fill/outline split changes. Returns a detached
 // screen; the caller loads it and frees the previous one.
-static lv_obj_t *build_menu_screen(const char *const *labels, int count,
-                                   int selected) {
+static lv_obj_t *build_menu_screen(const char *const *labels, int count, int selected) {
   lv_obj_t *scr = lv_obj_create(NULL);
   set_white_background(scr);
   lv_obj_set_style_border_width(scr, 0, LV_PART_MAIN);
@@ -181,8 +176,7 @@ static lv_obj_t *build_menu_screen(const char *const *labels, int count,
   lv_obj_set_style_pad_row(scr, 6, LV_PART_MAIN);
   lv_obj_set_scrollbar_mode(scr, LV_SCROLLBAR_MODE_OFF);
   lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(scr, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
-                        LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_flex_align(scr, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
   for (int i = 0; i < count; i++) {
     const bool is_selected = (i == selected);
@@ -190,8 +184,7 @@ static lv_obj_t *build_menu_screen(const char *const *labels, int count,
     lv_obj_t *card = lv_obj_create(scr);
     lv_obj_set_size(card, 160, 44);
     lv_obj_set_style_radius(card, 6, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(
-        card, is_selected ? lv_color_black() : lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(card, is_selected ? lv_color_black() : lv_color_white(), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(card, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_border_color(card, lv_color_black(), LV_PART_MAIN);
     lv_obj_set_style_border_width(card, is_selected ? 0 : 2, LV_PART_MAIN);
@@ -199,8 +192,7 @@ static lv_obj_t *build_menu_screen(const char *const *labels, int count,
 
     lv_obj_t *label = lv_label_create(card);
     lv_label_set_text(label, labels[i]);
-    lv_obj_set_style_text_color(
-        label, is_selected ? lv_color_white() : lv_color_black(), LV_PART_MAIN);
+    lv_obj_set_style_text_color(label, is_selected ? lv_color_white() : lv_color_black(), LV_PART_MAIN);
     lv_obj_center(label);
   }
 
@@ -284,8 +276,7 @@ esp_err_t display_init(int initial_level) {
     ESP_LOGE(TAG, "Failed to allocate LVGL draw buffer");
     return ESP_ERR_NO_MEM;
   }
-  lv_display_set_buffers(disp, buf, NULL, BUFF_SIZE,
-                         LV_DISPLAY_RENDER_MODE_FULL);
+  lv_display_set_buffers(disp, buf, NULL, BUFF_SIZE, LV_DISPLAY_RENDER_MODE_FULL);
 
   build_idle_screen(initial_level);
   build_recording_screen();

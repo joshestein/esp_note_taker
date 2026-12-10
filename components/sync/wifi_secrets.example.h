@@ -7,22 +7,22 @@
 
 // PEM CA of the enterprise network's RADIUS server (Keychain Access, from the
 // cert macOS showed on first join). Keep the trailing \n on every line.
-#define OFFICE_CA_PEM                                                          \
-  "-----BEGIN CERTIFICATE-----\n"                                              \
-  "MIIB...\n"                                                                  \
+#define OFFICE_CA_PEM                                                                                                  \
+  "-----BEGIN CERTIFICATE-----\n"                                                                                      \
+  "MIIB...\n"                                                                                                          \
   "-----END CERTIFICATE-----\n"
 
 // Saved networks, tried by scanning at sync start and joining the strongest one
 // actually in range.
 // Use designated initializers: positional ones fail the build
 // (-Wmissing-field-initializers). For 802.1X set .username and .ca_cert.
-#define WIFI_NETWORKS                                                          \
-  {                                                                            \
-    {.ssid = "home-ssid", .password = "home-password"},                        \
-    {.ssid = "office-ssid",                                                    \
-     .password = "account-password",                                           \
-     .username = "account-username",                                           \
-     .ca_cert = OFFICE_CA_PEM},                                                \
+#define WIFI_NETWORKS                                                                                                  \
+  {                                                                                                                    \
+      {.ssid = "home-ssid", .password = "home-password"},                                                              \
+      {.ssid = "office-ssid",                                                                                          \
+       .password = "account-password",                                                                                 \
+       .username = "account-username",                                                                                 \
+       .ca_cert = OFFICE_CA_PEM},                                                                                      \
   }
 
 // Companion base URL, no trailing slash. https:// for the hosted Companion;

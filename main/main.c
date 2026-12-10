@@ -52,8 +52,7 @@ static void log_boot_cause(uint64_t ext1) {
   const uint32_t wake = esp_sleep_get_wakeup_causes();
 
   if (reset == ESP_RST_DEEPSLEEP) {
-    ESP_LOGI(TAG, "Woke from park: wake=0x%" PRIx32 " record=%d menu=%d", wake,
-             (ext1 & (1ULL << RECORD_BUTTON)) != 0,
+    ESP_LOGI(TAG, "Woke from park: wake=0x%" PRIx32 " record=%d menu=%d", wake, (ext1 & (1ULL << RECORD_BUTTON)) != 0,
              (ext1 & (1ULL << MENU_BUTTON)) != 0);
   } else if (reset == ESP_RST_POWERON) {
     ESP_LOGI(TAG, "Cold boot: rail came up");
@@ -101,8 +100,7 @@ static esp_err_t init_power(void) {
 // put the boundary between the press and its release. Requires the pins to be
 // readable already.
 static void wait_buttons_released(void) {
-  const int64_t deadline =
-      esp_timer_get_time() + (int64_t)BUTTON_RELEASE_TIMEOUT_MS * 1000;
+  const int64_t deadline = esp_timer_get_time() + (int64_t)BUTTON_RELEASE_TIMEOUT_MS * 1000;
   while (esp_timer_get_time() < deadline) {
     if (gpio_get_level(RECORD_BUTTON) && gpio_get_level(MENU_BUTTON)) {
       return;
@@ -137,8 +135,7 @@ static void record_task(void *arg) {
     bool audio_record_result = true;
     esp_err_t record_start_err = audio_bsp_record_start();
     if (record_start_err != ESP_OK) {
-      ESP_LOGE(TAG, "Failed to start audio recording: %s",
-               esp_err_to_name(record_start_err));
+      ESP_LOGE(TAG, "Failed to start audio recording: %s", esp_err_to_name(record_start_err));
       audio_record_result = false;
     }
 
@@ -152,8 +149,7 @@ static void record_task(void *arg) {
 
       esp_err_t write_err = wav_write(buffer, buffer_size);
       if (write_err != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to write to WAV file: %s",
-                 esp_err_to_name(write_err));
+        ESP_LOGE(TAG, "Failed to write to WAV file: %s", esp_err_to_name(write_err));
         audio_record_result = false;
         break;
       }
@@ -178,8 +174,7 @@ static bool start_capture(int *note_counter) {
   struct tm utc;
   char name[sizeof("note_YYYYMMDD_HHMMSS.wav")];
   char archived[sizeof(SYNCED_DIR) + sizeof(name)];
-  bool timestamped = pcf85063_read(&utc) == ESP_OK &&
-                     strftime(name, sizeof(name), "note_%Y%m%d_%H%M%S.wav", &utc) != 0;
+  bool timestamped = pcf85063_read(&utc) == ESP_OK && strftime(name, sizeof(name), "note_%Y%m%d_%H%M%S.wav", &utc) != 0;
   if (timestamped) {
     snprintf(path, sizeof(path), SD_MOUNT_POINT "/%s", name);
     snprintf(archived, sizeof(archived), SYNCED_DIR "/%s", name);
@@ -198,8 +193,7 @@ static bool start_capture(int *note_counter) {
   is_recording = true;
   capture_ok = false;
   gpio_set_level(LED_PIN, 0); // Turn on LED to indicate recording
-  BaseType_t task_create_err =
-      xTaskCreate(record_task, "record_task", 4096, NULL, 5, NULL);
+  BaseType_t task_create_err = xTaskCreate(record_task, "record_task", 4096, NULL, 5, NULL);
   if (task_create_err != pdPASS) {
     // If task creation fails, clean up and reset state
     ESP_LOGE(TAG, "Failed to create record task");
@@ -258,11 +252,9 @@ static void sync_result_text(sync_result_t result, char *out, size_t len) {
   if (error != NULL) {
     strlcpy(out, error, len);
   } else if (result.failed > 0) {
-    snprintf(out, len, "%d up, %d down,\n%d failed", result.uploaded,
-             result.downloaded, result.failed);
+    snprintf(out, len, "%d up, %d down,\n%d failed", result.uploaded, result.downloaded, result.failed);
   } else {
-    snprintf(out, len, "Synced\n%d up, %d down", result.uploaded,
-             result.downloaded);
+    snprintf(out, len, "Synced\n%d up, %d down", result.uploaded, result.downloaded);
   }
 }
 
@@ -274,8 +266,7 @@ static void enter_deep_sleep(void) {
 
   // Off first: PM re-arms a timer wake-up before every light sleep, so leaving
   // it running would undo the clear below while the display refresh yields.
-  const esp_pm_config_t pm_awake = {
-      .max_freq_mhz = 160, .min_freq_mhz = 160, .light_sleep_enable = false};
+  const esp_pm_config_t pm_awake = {.max_freq_mhz = 160, .min_freq_mhz = 160, .light_sleep_enable = false};
   ESP_ERROR_CHECK(esp_pm_configure(&pm_awake));
 
   display_show_deep_sleep();
@@ -288,8 +279,7 @@ static void enter_deep_sleep(void) {
   // itself (idling the pins high, held through RTC_PERIPH power-down), so no
   // manual rtc_gpio setup is needed.
   const uint64_t wake_mask = (1ULL << RECORD_BUTTON) | (1ULL << MENU_BUTTON);
-  ESP_ERROR_CHECK(
-      esp_sleep_enable_ext1_wakeup_io(wake_mask, ESP_EXT1_WAKEUP_ANY_LOW));
+  ESP_ERROR_CHECK(esp_sleep_enable_ext1_wakeup_io(wake_mask, ESP_EXT1_WAKEUP_ANY_LOW));
 
   // ANY_LOW fires on a pin that is *already* low, so the press that chose this
   // card would park and wake us in one breath. The card acts on PRESS_DOWN, so
@@ -373,13 +363,11 @@ void app_main(void) {
   // Stay awake briefly before enabling light sleep. Once PM is on, Idle sleeps
   // within seconds and the USB-Serial-JTAG drops, so flash problems.
   if (!wake_to_record) {
-    ESP_LOGI(TAG, "Boot flash window: enabling light sleep in %d ms",
-             PM_BOOT_DELAY_MS);
+    ESP_LOGI(TAG, "Boot flash window: enabling light sleep in %d ms", PM_BOOT_DELAY_MS);
     vTaskDelay(pdMS_TO_TICKS(PM_BOOT_DELAY_MS));
   }
 
-  esp_pm_config_t light_sleep_config = {
-      .max_freq_mhz = 160, .min_freq_mhz = 160, .light_sleep_enable = true};
+  esp_pm_config_t light_sleep_config = {.max_freq_mhz = 160, .min_freq_mhz = 160, .light_sleep_enable = true};
   ESP_ERROR_CHECK(esp_pm_configure(&light_sleep_config));
 
   for (;;) {
@@ -398,8 +386,7 @@ void app_main(void) {
 
       esp_err_t close_err = wav_close();
       if (close_err != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to close WAV file: %s",
-                 esp_err_to_name(close_err));
+        ESP_LOGE(TAG, "Failed to close WAV file: %s", esp_err_to_name(close_err));
       }
 
       if (capture_ok) {
@@ -424,8 +411,7 @@ void app_main(void) {
       display_show_message(sync_phase_text(sync_get_result().phase), false);
     }
 
-    if (((uxBits & MENU_EXIT_BIT) != 0 || (uxBits & MENU_TIMEOUT_BIT) != 0) &&
-        (state == MAIN_MENU)) {
+    if (((uxBits & MENU_EXIT_BIT) != 0 || (uxBits & MENU_TIMEOUT_BIT) != 0) && (state == MAIN_MENU)) {
       menu_exit();
       display_show_idle(battery_level(), true);
       state = IDLE;

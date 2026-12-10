@@ -40,8 +40,7 @@ esp_err_t sdcard_init(void) {
   slot_config.cmd = SDMMC_CMD_PIN;
   slot_config.d0 = SDMMC_D0_PIN;
 
-  esp_err_t err = esp_vfs_fat_sdmmc_mount(SD_MOUNT_POINT, &host, &slot_config,
-                                          &mount_config, &card_host);
+  esp_err_t err = esp_vfs_fat_sdmmc_mount(SD_MOUNT_POINT, &host, &slot_config, &mount_config, &card_host);
   if (err != ESP_OK) {
     return err;
   }
@@ -52,7 +51,7 @@ esp_err_t sdcard_init(void) {
 }
 
 // Highest note_NNNN found in `path`, 0 if the directory is empty, or -1 if the
-// directory could not be opened. 
+// directory could not be opened.
 static int scan_dir_max(const char *path) {
   DIR *dir = opendir(path);
   if (dir == NULL) {
@@ -65,8 +64,7 @@ static int scan_dir_max(const char *path) {
   while ((entry = readdir(dir)) != NULL) {
     int num;
     int end = 0;
-    if (sscanf(entry->d_name, "note_%d.wav%n", &num, &end) == 1 &&
-        end > 0 && entry->d_name[end] == '\0') {
+    if (sscanf(entry->d_name, "note_%d.wav%n", &num, &end) == 1 && end > 0 && entry->d_name[end] == '\0') {
       if (num > max) {
         max = num;
       }

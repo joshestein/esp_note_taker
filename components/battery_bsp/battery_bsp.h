@@ -26,4 +26,3 @@ esp_err_t battery_init(void);
 battery_level_t battery_level(void);
 
 #endif
-

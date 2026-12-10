@@ -9,19 +9,19 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "lwip/netdb.h"
 #include "nvs_flash.h"
 #include "rtc.h"
-#include "esp_random.h"
 #include "wifi_secrets.h"
 #include <dirent.h>
-#include <stdint.h>
 #include <inttypes.h>
-#include <strings.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 
 static const char *TAG = "sync";
@@ -74,8 +74,7 @@ static int retries = 0;
 // reconnects into the stop we are in the middle of performing.
 static volatile bool explicit_stop_requested = false;
 
-static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id,
-                               void *data) {
+static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data) {
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
     if (explicit_stop_requested) {
       return; // we asked for this one
@@ -102,8 +101,7 @@ static esp_err_t netif_init_once(void) {
   }
 
   esp_err_t err = nvs_flash_init();
-  if (err == ESP_ERR_NVS_NO_FREE_PAGES ||
-      err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+  if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
     ESP_ERROR_CHECK(nvs_flash_erase());
     err = nvs_flash_init();
   }
@@ -114,13 +112,11 @@ static esp_err_t netif_init_once(void) {
   esp_netif_create_default_wifi_sta();
 
   ESP_RETURN_ON_ERROR(
-      esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
-                                          &wifi_event_handler, NULL, NULL),
-      TAG, "wifi handler");
+      esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL, NULL), TAG,
+      "wifi handler");
   ESP_RETURN_ON_ERROR(
-      esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
-                                          &wifi_event_handler, NULL, NULL),
-      TAG, "ip handler");
+      esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL, NULL), TAG,
+      "ip handler");
 
   netif_ready = true;
   return ESP_OK;
@@ -164,8 +160,7 @@ static int pick_known_network(uint8_t bssid[6], uint8_t *channel) {
   uint8_t best_channel = 0;
   for (uint16_t i = 0; i < n; i++) {
     for (size_t k = 0; k < WIFI_NETWORK_COUNT; k++) {
-      if (strcmp((const char *)records[i].ssid, wifi_networks[k].ssid) == 0 &&
-          records[i].rssi > best_rssi) {
+      if (strcmp((const char *)records[i].ssid, wifi_networks[k].ssid) == 0 && records[i].rssi > best_rssi) {
         best_rssi = records[i].rssi;
         best_channel = records[i].primary;
         memcpy(bssid, records[i].bssid, 6);
@@ -176,8 +171,8 @@ static int pick_known_network(uint8_t bssid[6], uint8_t *channel) {
   free(records);
   if (best >= 0) {
     *channel = best_channel;
-    ESP_LOGI(TAG, "Best: %s, RSSI %d dBm, channel %u, bssid " MACSTR,
-             wifi_networks[best].ssid, best_rssi, best_channel, MAC2STR(bssid));
+    ESP_LOGI(TAG, "Best: %s, RSSI %d dBm, channel %u, bssid " MACSTR, wifi_networks[best].ssid, best_rssi, best_channel,
+             MAC2STR(bssid));
   }
   return best;
 }
@@ -195,26 +190,19 @@ static esp_err_t configure_enterprise(const wifi_network_t *net) {
     return esp_wifi_sta_enterprise_disable();
   }
   // Without the CA, any AP with this SSID can harvest the credentials.
-  ESP_RETURN_ON_FALSE(net->ca_cert != NULL, ESP_ERR_INVALID_ARG, TAG,
-                      "%s: 802.1X network has no CA cert", net->ssid);
+  ESP_RETURN_ON_FALSE(net->ca_cert != NULL, ESP_ERR_INVALID_ARG, TAG, "%s: 802.1X network has no CA cert", net->ssid);
 
   const unsigned char *user = (const unsigned char *)net->username;
   int user_len = (int)strlen(net->username);
-  ESP_RETURN_ON_ERROR(esp_eap_client_set_identity(user, user_len), TAG,
-                      "eap identity");
-  ESP_RETURN_ON_ERROR(esp_eap_client_set_username(user, user_len), TAG,
-                      "eap username");
-  ESP_RETURN_ON_ERROR(
-      esp_eap_client_set_password((const unsigned char *)net->password,
-                                  (int)strlen(net->password)),
-      TAG, "eap password");
+  ESP_RETURN_ON_ERROR(esp_eap_client_set_identity(user, user_len), TAG, "eap identity");
+  ESP_RETURN_ON_ERROR(esp_eap_client_set_username(user, user_len), TAG, "eap username");
+  ESP_RETURN_ON_ERROR(esp_eap_client_set_password((const unsigned char *)net->password, (int)strlen(net->password)),
+                      TAG, "eap password");
 
   // PEM length must include the NUL. The pointer is kept, not copied: fine
   // for a string literal.
-  ESP_RETURN_ON_ERROR(
-      esp_eap_client_set_ca_cert((const unsigned char *)net->ca_cert,
-                                 (int)strlen(net->ca_cert) + 1),
-      TAG, "eap ca cert");
+  ESP_RETURN_ON_ERROR(esp_eap_client_set_ca_cert((const unsigned char *)net->ca_cert, (int)strlen(net->ca_cert) + 1),
+                      TAG, "eap ca cert");
 
   return esp_wifi_sta_enterprise_enable();
 }
@@ -253,8 +241,7 @@ static esp_err_t wifi_connect(void) {
   int net = pick_known_network(bssid, &channel);
   if (net < 0) {
     result.error = (net == -1) ? SYNC_ERR_NO_KNOWN_WIFI : SYNC_ERR_WIFI;
-    ESP_LOGE(TAG, "%s",
-             net == -1 ? "No saved network in range" : "Wi-Fi scan error");
+    ESP_LOGE(TAG, "%s", net == -1 ? "No saved network in range" : "Wi-Fi scan error");
     return ESP_FAIL;
   }
 
@@ -270,8 +257,7 @@ static esp_err_t wifi_connect(void) {
   wifi_cfg.sta.bssid_set = true;
   wifi_cfg.sta.channel = channel;
   if (!enterprise) {
-    strlcpy((char *)wifi_cfg.sta.password, chosen->password,
-            sizeof(wifi_cfg.sta.password));
+    strlcpy((char *)wifi_cfg.sta.password, chosen->password, sizeof(wifi_cfg.sta.password));
   }
   ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg));
 
@@ -285,13 +271,11 @@ static esp_err_t wifi_connect(void) {
 
   esp_wifi_connect();
 
-  EventBits_t bits = xEventGroupWaitBits(
-      wifi_events, WIFI_GOT_IP_BIT | WIFI_FAILED_BIT, pdTRUE, pdFALSE,
-      pdMS_TO_TICKS(WIFI_CONNECT_TIMEOUT_MS));
+  EventBits_t bits = xEventGroupWaitBits(wifi_events, WIFI_GOT_IP_BIT | WIFI_FAILED_BIT, pdTRUE, pdFALSE,
+                                         pdMS_TO_TICKS(WIFI_CONNECT_TIMEOUT_MS));
 
   if ((bits & WIFI_GOT_IP_BIT) == 0) {
-    ESP_LOGE(TAG, "Wi-Fi connect failed (%s)",
-             (bits & WIFI_FAILED_BIT) ? "gave up" : "timed out");
+    ESP_LOGE(TAG, "Wi-Fi connect failed (%s)", (bits & WIFI_FAILED_BIT) ? "gave up" : "timed out");
     result.error = SYNC_ERR_WIFI;
     return ESP_FAIL;
   }
@@ -325,8 +309,7 @@ static esp_err_t resolve_companion(void) {
   memcpy(host, start + 3, n);
   host[n] = '\0';
 
-  const struct addrinfo hints = {.ai_family = AF_INET,
-                                 .ai_socktype = SOCK_STREAM};
+  const struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM};
   struct addrinfo *res = NULL;
   const int err = getaddrinfo(host, NULL, &hints, &res);
   if (err != 0 || res == NULL) {
@@ -369,9 +352,7 @@ static void free_buffers(void) {
   chunk = NULL;
 }
 
-static int compare_names(const void *a, const void *b) {
-  return strcmp((const char *)a, (const char *)b);
-}
+static int compare_names(const void *a, const void *b) { return strcmp((const char *)a, (const char *)b); }
 
 // Unsynced Captures are the *.wav still at the top level: sync moves each one
 // into SYNCED_DIR on a 200, so presence at the top level IS the unsynced flag.
@@ -407,8 +388,7 @@ static int list_unsynced(void) {
 #define POST_CONNECT_FAILED (-2)
 
 // Returns the HTTP status, or a negative value if the request never completed.
-static int post_capture(esp_http_client_handle_t client, const char *path,
-                        const char *name) {
+static int post_capture(esp_http_client_handle_t client, const char *path, const char *name) {
   FILE *file = fopen(path, "rb");
   if (file == NULL) {
     ESP_LOGE(TAG, "Cannot open %s", path);
@@ -482,12 +462,10 @@ static bool upload_captures(esp_http_client_handle_t client) {
       // receipts). Persist a fresh stem before retrying so a reset is harmless.
       // Wi-Fi is on during Sync, providing entropy for esp_random().
       char fresh[MAX_NAME_LEN], fresh_path[64];
-      snprintf(fresh, sizeof(fresh), "retry_%08" PRIx32 "%08" PRIx32 ".wav",
-               esp_random(), esp_random());
+      snprintf(fresh, sizeof(fresh), "retry_%08" PRIx32 "%08" PRIx32 ".wav", esp_random(), esp_random());
       snprintf(fresh_path, sizeof(fresh_path), SD_MOUNT_POINT "/%s", fresh);
       snprintf(to, sizeof(to), SYNCED_DIR "/%s", fresh);
-      if (access(fresh_path, F_OK) != 0 && access(to, F_OK) != 0 &&
-          rename(from, fresh_path) == 0) {
+      if (access(fresh_path, F_OK) != 0 && access(to, F_OK) != 0 && rename(from, fresh_path) == 0) {
         strlcpy(from, fresh_path, sizeof(from));
         strlcpy(names[i], fresh, MAX_NAME_LEN);
         status = post_capture(client, from, name);
@@ -511,8 +489,7 @@ static bool upload_captures(esp_http_client_handle_t client) {
       result.uploaded++;
       ESP_LOGI(TAG, "Uploaded %s", name);
     } else {
-      ESP_LOGW(TAG, "Upload of %s failed (status %d), leaving unsynced", name,
-               status);
+      ESP_LOGW(TAG, "Upload of %s failed (status %d), leaving unsynced", name, status);
       result.failed++;
     }
   }
@@ -555,8 +532,7 @@ static bool have_transcript(const char *name) {
 // GET one Transcript, streamed to a .part and renamed only after a clean read to
 // EOF. That atomicity is what makes the presence-diff safe: a truncated .txt
 // would otherwise look like "already have it" forever (ADR 0006).
-static bool download_transcript(esp_http_client_handle_t client,
-                                const char *name) {
+static bool download_transcript(esp_http_client_handle_t client, const char *name) {
   char url[URL_LEN];
   snprintf(url, sizeof(url), COMPANION_URL "/transcripts/%s", name);
   esp_http_client_set_url(client, url);
@@ -590,8 +566,7 @@ static bool download_transcript(esp_http_client_handle_t client,
 
   bool ok = true;
   int read;
-  while ((read = esp_http_client_read(client, (char *)chunk,
-                                      UPLOAD_CHUNK_SIZE)) > 0) {
+  while ((read = esp_http_client_read(client, (char *)chunk, UPLOAD_CHUNK_SIZE)) > 0) {
     if (fwrite(chunk, 1, read, file) != (size_t)read) {
       ESP_LOGE(TAG, "Write failed for %s", part_path);
       ok = false;
@@ -640,9 +615,7 @@ static void download_transcripts(esp_http_client_handle_t client) {
   char name[MAX_NAME_LEN];
   int len = -1; // -1: outside quotes. MAX_NAME_LEN: too long to keep.
   int read;
-  while (count < MAX_PER_SYNC &&
-         (read = esp_http_client_read(client, (char *)chunk,
-                                      UPLOAD_CHUNK_SIZE)) > 0) {
+  while (count < MAX_PER_SYNC && (read = esp_http_client_read(client, (char *)chunk, UPLOAD_CHUNK_SIZE)) > 0) {
     for (int i = 0; i < read && count < MAX_PER_SYNC; i++) {
       const char c = (char)chunk[i];
       if (c != '"') {
@@ -686,8 +659,7 @@ static void download_transcripts(esp_http_client_handle_t client) {
 // Correct the board clock once per Sync, using the first valid HTTP Date.
 static esp_err_t handle_http_header(esp_http_client_event_t *event) {
   bool *clock_set = event->user_data;
-  if (event->event_id == HTTP_EVENT_ON_HEADER && !*clock_set &&
-      strcasecmp(event->header_key, "Date") == 0) {
+  if (event->event_id == HTTP_EVENT_ON_HEADER && !*clock_set && strcasecmp(event->header_key, "Date") == 0) {
     struct tm utc = {};
     const char *end = strptime(event->header_value, "%a, %d %b %Y %H:%M:%S GMT", &utc);
     if (end != NULL && *end == '\0') {

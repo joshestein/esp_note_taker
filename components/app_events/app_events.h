@@ -15,9 +15,9 @@
 #define SYNC_PROGRESS_BIT (1 << 5) // the sync task entered a new phase
 #define SYNC_ENDED_BIT (1 << 6)    // the sync task finished
 
-#define APP_EVENT_BITS                                                          \
-  (RECORD_BUTTON_BIT | MENU_BUTTON_BIT | MENU_EXIT_BIT | MENU_TIMEOUT_BIT |     \
-   CAPTURE_ENDED_BIT | SYNC_PROGRESS_BIT | SYNC_ENDED_BIT)
+#define APP_EVENT_BITS                                                                                                 \
+  (RECORD_BUTTON_BIT | MENU_BUTTON_BIT | MENU_EXIT_BIT | MENU_TIMEOUT_BIT | CAPTURE_ENDED_BIT | SYNC_PROGRESS_BIT |    \
+   SYNC_ENDED_BIT)
 
 // Must run before any producer is initialised.
 esp_err_t app_events_init(void);
