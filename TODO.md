@@ -125,7 +125,7 @@ Implements the client side of `docs/sync-protocol.md` (reasoning in ADR 0003 / 0
 - [x] Result must show **failures, not just successes** ("3 up, 1 down, 2 failed"). A partial sync that reads like a complete one is the failure the screen exists to prevent
 - [ ] Allow companion to take ?since=note_0042 as param, device can supply cursor
 - [x] Non-goal (v1): no sync cancel (sync is seconds; let it finish). Button presses dropped for its duration
-- [ ] Deferred: time-set from Companion `Date` header -> RTC (PCF85063), with the rest of timestamp naming; TZ offset likely in `wifi_secrets.h`
+- [x] Set the PCF85063 to UTC from the Companion HTTP Date header during Sync.
 - [ ] Deferred (Tier 2): TLS -- encrypt body + pinned-cert Companion verify. Additive over the token
 - [ ] Deferred: throttled live counter (`7/20`) instead of phase-level
 - [ ] Deferred: between-file cancel (Menu sets a flag; current file finishes its commit, then bail clean to Menu, never mid-`POST`)
