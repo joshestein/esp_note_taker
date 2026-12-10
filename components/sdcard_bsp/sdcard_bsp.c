@@ -64,7 +64,9 @@ static int scan_dir_max(const char *path) {
   struct dirent *entry;
   while ((entry = readdir(dir)) != NULL) {
     int num;
-    if (sscanf(entry->d_name, "note_%d.wav", &num) == 1) {
+    int end = 0;
+    if (sscanf(entry->d_name, "note_%d.wav%n", &num, &end) == 1 &&
+        end > 0 && entry->d_name[end] == '\0') {
       if (num > max) {
         max = num;
       }
