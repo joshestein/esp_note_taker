@@ -3,14 +3,14 @@ from queue import Queue
 from threading import Thread
 import hmac
 import os
-import shutil
 import traceback
 
 from dotenv import load_dotenv
 from flask import Flask, request, send_from_directory
-from parakeet_mlx import from_pretrained
 from werkzeug.utils import secure_filename
 
+import stt
+from config import STT_THREADS
 from inbox import is_set_up, send
 from keywords import KEYWORDS, parse
 
@@ -39,17 +39,10 @@ if not _token:
     )
 COMPANION_TOKEN: str = _token
 
-if shutil.which("ffmpeg") is None:
-    raise RuntimeError("ffmpeg must be on PATH (parakeet-mlx decodes audio with it)")
-
 for _service in sorted({k.service for k in KEYWORDS}):
     if not is_set_up(_service):
         print(f"{_service} is not set up: its Keywords are off", flush=True)
 
-MODEL_ID = "mlx-community/parakeet-tdt-0.6b-v3"
-# Long captures are split into overlapping chunks and stitched back together.
-CHUNK_SECONDS = 120.0
-OVERLAP_SECONDS = 15.0
 JOBS = Queue()
 
 
@@ -96,34 +89,20 @@ def send_keyword(capture, text):
         print(f"{keyword.name} in {capture} failed: {e}", flush=True)
 
 
-def transcribe_worker(loaded):
-    # MLX streams are per-thread: the model must be loaded on the thread that
-    # runs inference, or transcribe() fails with "There is no Stream(...)".
-    try:
-        model = from_pretrained(MODEL_ID)
-    except Exception as e:
-        loaded.put(e)
-        return
-    loaded.put(None)
+def transcribe_worker(model):
     while True:
         capture = JOBS.get()
         try:
             audio_path = CAPTURES / f"{capture}.wav"
             final = TRANSCRIPTS / f"{capture}.txt"
             tmp = final.with_name(final.name + ".part")
-            result = model.transcribe(
-                audio_path,
-                chunk_duration=CHUNK_SECONDS,
-                overlap_duration=OVERLAP_SECONDS,
-            )
-            text = result.text.strip()
+            text = stt.transcribe(model, audio_path)
             tmp.write_text(text + "\n")
             tmp.replace(final)  # atomic: GET /transcripts lists it only when complete
             # A re-upload that transcribes clears its old quarantined copy.
             (BROKEN / f"{capture}.wav").unlink(missing_ok=True)
             (BROKEN / f"{capture}.err").unlink(missing_ok=True)
         except Exception as e:
-            # Last line only: ffmpeg errors lead with a long build banner.
             # The full text goes to the .err file.
             reason = (str(e).strip().splitlines() or [type(e).__name__])[-1]
             print(f"Broken Capture {capture}, quarantined: {reason}", flush=True)
@@ -145,12 +124,9 @@ def enqueue_pending():
             JOBS.put(wav.stem)
 
 
-# Fail closed: block startup until the worker has the model, and re-raise its
-# load error here rather than serve 200s with no transcriber behind them.
-_loaded = Queue(maxsize=1)
-Thread(target=transcribe_worker, args=(_loaded,), daemon=True).start()
-if (_load_error := _loaded.get()) is not None:
-    raise RuntimeError(f"Model load failed: {MODEL_ID}") from _load_error
+# Load the model before accepting uploads.
+_model = stt.load_model(STT_THREADS)
+Thread(target=transcribe_worker, args=(_model,), daemon=True).start()
 enqueue_pending()
 
 
