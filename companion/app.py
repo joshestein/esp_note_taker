@@ -173,8 +173,12 @@ def enqueue_pending():
         for part in captures.glob("*.part"):
             part.unlink()
         for wav in captures.glob("*.wav"):
-            if not (transcripts / f"{wav.stem}.txt").exists():
-                receipt = transcripts / f"{wav.stem}.sha256"
+            receipt = transcripts / f"{wav.stem}.sha256"
+            if (transcripts / f"{wav.stem}.txt").exists():
+                if receipt.exists() and receipt.read_text() == wav_digest(wav):
+                    sync_directory(transcripts)
+                    wav.unlink()
+            else:
                 if not receipt.exists():
                     store_digest(receipt, wav_digest(wav))
                 JOBS.put((device, wav.stem))

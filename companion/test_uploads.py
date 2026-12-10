@@ -68,6 +68,15 @@ class UploadsTest(unittest.TestCase):
         self.assertTrue(self.server.JOBS.empty())
         self.assertEqual(self.txt.read_text(), "first transcript\n")
 
+    def test_recovery_removes_verified_wav_after_transcript_commit(self):
+        self.wav.write_bytes(b"original")
+        self.txt.write_text("transcript")
+        self.receipt.write_text(hashlib.sha256(b"original").hexdigest())
+        self.server.enqueue_pending()
+        self.assertFalse(self.wav.exists())
+        self.assertEqual(self.upload(b"original"), 200)
+        self.assertTrue(self.server.JOBS.empty())
+
     def test_retry_finishes_interrupted_upload_commit(self):
         self.receipt.write_text(hashlib.sha256(b"original").hexdigest())
         self.assertEqual(self.upload(b"different"), 409)
