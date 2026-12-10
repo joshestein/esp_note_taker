@@ -1,5 +1,6 @@
 from pathlib import Path
 from queue import Queue
+from tempfile import NamedTemporaryFile
 from threading import Thread
 import hmac
 import os
@@ -131,6 +132,8 @@ def transcribe_worker(model):
 def enqueue_pending():
     # State-driven recovery: any committed WAV without a .txt is pending.
     # Runs at startup so crashes / failed jobs get retried idempotently.
+    for part in CAPTURES.glob("*.part"):
+        part.unlink()
     for wav in CAPTURES.glob("*.wav"):
         if not (TRANSCRIPTS / f"{wav.stem}.txt").exists():
             JOBS.put(wav.stem)
@@ -146,7 +149,7 @@ enqueue_pending()
 def upload_capture(capture):
     capture = secure_filename(capture)
     final_name = CAPTURES / f"{capture}.wav"
-    tmp_name = CAPTURES / f"{capture}.wav.part"
+    tmp_name = None
     size = 0
 
     # A device that drops mid-upload (reset, out of range) never closes the TCP
@@ -158,7 +161,8 @@ def upload_capture(capture):
         sock.settimeout(UPLOAD_STALL_TIMEOUT_S)
 
     try:
-        with tmp_name.open("wb") as file:
+        with NamedTemporaryFile(dir=CAPTURES, suffix=".part", delete=False) as file:
+            tmp_name = Path(file.name)
             while chunk := request.stream.read(8192):
                 file.write(chunk)
                 size += len(chunk)
@@ -171,8 +175,10 @@ def upload_capture(capture):
     except Exception:
         # Dropped upload / write error: never leave a stray .part or commit a
         # partial file. Device leaves it unsynced and retries next sync.
-        tmp_name.unlink(missing_ok=True)
         return {"error": "upload failed"}, 500
+    finally:
+        if tmp_name is not None:
+            tmp_name.unlink(missing_ok=True)
 
     JOBS.put(capture)
     return {"stored": final_name.name, "size": size}, 200
