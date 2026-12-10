@@ -154,10 +154,7 @@ def transcribe_capture(model, device, capture):
 def transcribe_worker(model):
     while True:
         device, capture = JOBS.get()
-        try:
-            transcribe_capture(model, device, capture)
-        finally:
-            JOBS.task_done()
+        transcribe_capture(model, device, capture)
 
 
 def enqueue_pending():
