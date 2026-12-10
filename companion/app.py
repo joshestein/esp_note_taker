@@ -141,7 +141,7 @@ def upload_capture(capture):
     # connection, so without a timeout this read blocks forever, holding the
     # thread and the .part. A stall this long is a dead upload: the device's
     # own HTTP timeout is shorter.
-    sock = request.environ.get("werkzeug.socket")
+    sock = request.environ.get("gunicorn.socket") or request.environ.get("werkzeug.socket")
     if sock is not None:
         sock.settimeout(UPLOAD_STALL_TIMEOUT_S)
 
@@ -150,6 +150,8 @@ def upload_capture(capture):
             while chunk := request.stream.read(8192):
                 file.write(chunk)
                 size += len(chunk)
+            if request.content_length is not None and size != request.content_length:
+                raise ValueError("incomplete upload")
             file.flush()
             os.fsync(file.fileno())
         tmp_name.replace(final_name)
