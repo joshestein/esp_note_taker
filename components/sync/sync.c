@@ -357,7 +357,6 @@ static int compare_names(const void *a, const void *b) { return strcmp((const ch
 // Unsynced Captures are the *.wav still at the top level: sync moves each one
 // into SYNCED_DIR on a 200, so presence at the top level IS the unsynced flag.
 // No index, no state file, nothing to corrupt.
-//
 static int list_unsynced(void) {
   DIR *dir = opendir(SD_MOUNT_POINT);
   if (dir == NULL) {
