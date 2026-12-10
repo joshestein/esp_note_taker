@@ -105,8 +105,12 @@ def transcribe_worker(model):
             final = TRANSCRIPTS / f"{capture}.txt"
             tmp = final.with_name(final.name + ".part")
             text = stt.transcribe(model, audio_path)
-            tmp.write_text(text + "\n")
+            with tmp.open("w") as file:
+                file.write(text + "\n")
+                file.flush()
+                os.fsync(file.fileno())
             tmp.replace(final)  # atomic: GET /transcripts lists it only when complete
+            sync_directory(final.parent)
             # A re-upload that transcribes clears its old quarantined copy.
             (BROKEN / f"{capture}.wav").unlink(missing_ok=True)
             (BROKEN / f"{capture}.err").unlink(missing_ok=True)
