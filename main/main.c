@@ -13,6 +13,7 @@
 #include "esp_timer.h"
 #include "freertos/idf_additions.h"
 #include "menu.h"
+#include "rtc.h"
 #include "sdcard_bsp.h"
 #include "sync.h"
 #include "wav_writer.h"
@@ -20,6 +21,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 static const char *TAG = "main";
 
@@ -40,7 +42,7 @@ typedef enum {
 
 static volatile bool is_recording = false;
 static volatile bool capture_ok = false;
-static char path[32];
+static char path[sizeof(SD_MOUNT_POINT "/note_YYYYMMDD_HHMMSS.wav")];
 
 // How this boot began. A park resumes as ESP_RST_DEEPSLEEP; a wake from Off, a
 // USB plug-in and a flash all come back as ESP_RST_POWERON. Anything else is a
@@ -173,7 +175,20 @@ static void record_task(void *arg) {
 // record task. Returns true on success (caller should move to RECORDING) or
 // false on any failure (state stays IDLE, nothing left dangling).
 static bool start_capture(int *note_counter) {
-  snprintf(path, sizeof(path), NOTE_FILENAME_FMT, *note_counter + 1);
+  struct tm utc;
+  char name[sizeof("note_YYYYMMDD_HHMMSS.wav")];
+  char archived[sizeof(SYNCED_DIR) + sizeof(name)];
+  bool timestamped = pcf85063_read(&utc) == ESP_OK &&
+                     strftime(name, sizeof(name), "note_%Y%m%d_%H%M%S.wav", &utc) != 0;
+  if (timestamped) {
+    snprintf(path, sizeof(path), SD_MOUNT_POINT "/%s", name);
+    snprintf(archived, sizeof(archived), SYNCED_DIR "/%s", name);
+    // A corrected clock or two recordings in one second can repeat a timestamp.
+    timestamped = access(path, F_OK) != 0 && access(archived, F_OK) != 0;
+  }
+  if (!timestamped) {
+    snprintf(path, sizeof(path), NOTE_FILENAME_FMT, *note_counter + 1);
+  }
   esp_err_t open_err = wav_open(path);
   if (open_err != ESP_OK) {
     ESP_LOGE(TAG, "Failed to open WAV file: %s", esp_err_to_name(open_err));
@@ -195,7 +210,9 @@ static bool start_capture(int *note_counter) {
     return false;
   }
 
-  ++(*note_counter);
+  if (!timestamped) {
+    ++(*note_counter);
+  }
   return true;
 }
 
@@ -333,6 +350,7 @@ void app_main(void) {
   int note_counter = sdcard_scan_max();
   const bool capture_ready = note_counter >= 0;
   ESP_ERROR_CHECK(audio_bsp_init());
+  ESP_ERROR_CHECK(pcf85063_init());
   ESP_ERROR_CHECK(battery_init());
   ESP_ERROR_CHECK(init_led());
   gpio_set_level(LED_PIN, 1); // LED starts off
