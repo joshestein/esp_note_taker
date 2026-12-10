@@ -2,5 +2,9 @@
 .venv
 
 __pycache__/
+# Pre-ADR 0013 flat layout
 captures/
 transcripts/
+data/
+devices.json
+devices.json.part
