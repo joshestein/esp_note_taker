@@ -147,7 +147,8 @@ enqueue_pending()
 
 @app.route("/captures/<string:capture>.wav", methods=["POST"])
 def upload_capture(capture):
-    capture = secure_filename(capture)
+    if not capture or capture != secure_filename(capture):
+        return {"error": "invalid capture name"}, 400
     final_name = CAPTURES / f"{capture}.wav"
     tmp_name = None
     size = 0
