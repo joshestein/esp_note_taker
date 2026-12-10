@@ -53,7 +53,7 @@ Settings (all optional, see `.env.example`): `COMPANION_DATA`, `COMPANION_DEVICE
 - `GET /transcripts/<name>.txt`: returns one Transcript (`404` if not ready).
 - Every request needs `Authorization: Bearer <device token>` or gets `401`. Every request acts on that device's files only: `data/<device>/{captures,transcripts,broken}`.
 
-A background worker transcribes one Capture at a time, in pieces of at most 60 s cut at quiet moments. When the Transcript is committed, the worker deletes the WAV. The Companion keeps a SHA-256 digest beside each Transcript so identical retries can be acknowledged after audio deletion. At startup pending WAVs are queued again. If recovery finds a WAV and an older Transcript whose digest is missing or differs, it preserves the older Transcript and transcribes the WAV under a fresh `recovered_` name. Recovery logs the two names and skips Keyword delivery because the old recording may already have triggered it.
+A background worker transcribes one Capture at a time, in pieces of at most 60 s cut at quiet moments. When the Transcript is committed, the worker deletes the WAV. The Companion keeps a SHA-256 digest beside each Transcript so identical retries can be acknowledged after audio deletion. At startup the worker requeues verified pending WAVs and finishes deleting verified WAVs that already have a Transcript. If the digest is missing or mismatched, the Companion logs the WAV path and leaves the files in place for inspection.
 
 A Capture that fails transcription moves to `data/<device>/broken/`, with the error in `<name>.err`. To retry: move the WAV back to `data/<device>/captures/`, delete the `.err`, restart.
 

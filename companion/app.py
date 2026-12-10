@@ -5,7 +5,6 @@ from threading import Lock, Thread
 import hashlib
 import os
 import traceback
-from uuid import uuid4
 
 from flask import Flask, g, request, send_from_directory
 from werkzeug.utils import secure_filename
@@ -153,9 +152,7 @@ def transcribe_capture(model, device, capture):
         except Exception as q:
             print(f"Could not quarantine {device}/{capture}: {q}", flush=True)
     else:
-        # An ambiguous pre-upgrade WAV may already have triggered its Keyword.
-        if not capture.startswith("recovered_"):
-            send_keyword(device, capture, text)
+        send_keyword(device, capture, text)
 
 
 def transcribe_worker(model):
@@ -173,34 +170,15 @@ def enqueue_pending():
         transcripts = captures.parent / "transcripts"
         for part in captures.glob("*.part"):
             part.unlink()
-        for wav in list(captures.glob("*.wav")):
+        for wav in captures.glob("*.wav"):
             receipt = transcripts / f"{wav.stem}.sha256"
-            digest = wav_digest(wav)
-            ready = (transcripts / f"{wav.stem}.txt").exists()
-            if (receipt.exists() and receipt.read_text() != digest) or (ready and not receipt.exists()):
-                # Old releases could replace the WAV after transcription.
-                # Preserve the old transcript and transcribe these bytes separately.
-                stem = "recovered_" + uuid4().hex[:16]
-                new_wav = captures / f"{stem}.wav"
-                if (
-                    new_wav.exists()
-                    or (transcripts / f"{stem}.txt").exists()
-                    or (transcripts / f"{stem}.sha256").exists()
-                    or (captures.parent / "broken" / new_wav.name).exists()
-                ):
-                    raise FileExistsError(new_wav)
-                app.logger.warning("Recovering conflicting capture %s as %s", wav, new_wav.name)
-                wav.rename(new_wav)
-                sync_directory(captures)
-                wav = new_wav
-                receipt = transcripts / f"{stem}.sha256"
-                ready = False
-            if ready:
+            if not receipt.exists() or receipt.read_text() != wav_digest(wav):
+                app.logger.warning("Missing or mismatched digest for %s; leaving files in place", wav)
+                continue
+            if (transcripts / f"{wav.stem}.txt").exists():
                 sync_directory(transcripts)
                 wav.unlink()
             else:
-                if not receipt.exists():
-                    store_digest(receipt, digest)
                 JOBS.put((device, wav.stem))
 
 
@@ -247,9 +225,8 @@ def upload_capture(capture):
             if receipt.exists():
                 if receipt.read_text() != fingerprint:
                     return {"error": "capture name already used"}, 409
-            elif (transcripts / f"{capture}.txt").exists():
-                # A pre-upgrade transcript has no record of its source bytes.
-                return {"error": "unverified legacy transcript"}, 409
+            elif final_name.exists() or (transcripts / f"{capture}.txt").exists():
+                return {"error": "capture has no digest"}, 409
             else:
                 broken = device_dir(g.device, "broken") / final_name.name
                 if broken.exists() and wav_digest(broken) != fingerprint:
