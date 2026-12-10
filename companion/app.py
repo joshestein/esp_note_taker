@@ -115,10 +115,11 @@ def wav_digest(path):
         return hashlib.file_digest(wav, "sha256").hexdigest()
 
 
-def store_digest(path, digest):
-    tmp = path.with_suffix(".sha256.part")
+def write_durable(path, text):
+    """Write text to path atomically, and on disk before this returns."""
+    tmp = path.with_name(path.name + ".part")
     with tmp.open("w") as file:
-        file.write(digest)
+        file.write(text)
         file.flush()
         os.fsync(file.fileno())
     tmp.replace(path)
@@ -129,16 +130,11 @@ def transcribe_capture(model, device, capture):
     try:
         audio_path = device_dir(device, "captures") / f"{capture}.wav"
         final = device_dir(device, "transcripts") / f"{capture}.txt"
-        tmp = final.with_name(final.name + ".part")
         text = stt.transcribe(model, audio_path)
-        with tmp.open("w") as file:
-            file.write(text + "\n")
-            file.flush()
-            os.fsync(file.fileno())
-        tmp.replace(final)  # atomic: GET /transcripts lists it only when complete
+        # Atomic: GET /transcripts lists it only when complete.
+        write_durable(final, text + "\n")
         # Audio is deleted once its Transcript is committed (ADR 0013): the
         # Companion keeps text only, and the device keeps the audio.
-        sync_directory(final.parent)
         audio_path.unlink()
         # A re-upload that transcribes clears its old quarantined copy.
         broken = device_dir(device, "broken")
@@ -231,7 +227,7 @@ def upload_capture(capture):
                 broken = device_dir(g.device, "broken") / final_name.name
                 if broken.exists() and wav_digest(broken) != fingerprint:
                     return {"error": "capture name already used"}, 409
-                store_digest(receipt, fingerprint)
+                write_durable(receipt, fingerprint)
 
             # Receipt is durable first. A crash before the WAV commit leaves a
             # reservation that a retry with the same bytes can finish.
