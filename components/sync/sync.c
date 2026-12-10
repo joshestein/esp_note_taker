@@ -13,9 +13,11 @@
 #include "mdns.h"
 #include "nvs_flash.h"
 #include "rtc.h"
+#include "esp_random.h"
 #include "wifi_secrets.h"
 #include <dirent.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -466,7 +468,23 @@ static bool upload_captures(esp_http_client_handle_t client,
     snprintf(from, sizeof(from), "%s/%s", SD_MOUNT_POINT, name);
     snprintf(to, sizeof(to), "%s/%s", SYNCED_DIR, name);
 
-    const int status = post_capture(client, base_url, from, name);
+    int status = post_capture(client, base_url, from, name);
+    if (status == 409) {
+      // Different audio already owns this stem (or its old transcript predates
+      // receipts). Persist a fresh stem before retrying so a reset is harmless.
+      // Wi-Fi is on during Sync, providing entropy for esp_random().
+      char fresh[MAX_NAME_LEN], fresh_path[64];
+      snprintf(fresh, sizeof(fresh), "retry_%08" PRIx32 "%08" PRIx32 ".wav",
+               esp_random(), esp_random());
+      snprintf(fresh_path, sizeof(fresh_path), SD_MOUNT_POINT "/%s", fresh);
+      snprintf(to, sizeof(to), SYNCED_DIR "/%s", fresh);
+      if (access(fresh_path, F_OK) != 0 && access(to, F_OK) != 0 &&
+          rename(from, fresh_path) == 0) {
+        strlcpy(from, fresh_path, sizeof(from));
+        strlcpy(names[i], fresh, MAX_NAME_LEN);
+        status = post_capture(client, base_url, from, name);
+      }
+    }
 
     if (status == 401) {
       ESP_LOGE(TAG, "Unauthorized: token mismatch");
