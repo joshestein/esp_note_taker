@@ -18,7 +18,7 @@ Implementation checklist for the voice-memo recording flow. See `CONTEXT.md` for
   - Card swap self-heals: remount rescans, so the number is always derived from the card actually present (no cross-card clobber)
   - Discarded (<2s) Capture: number already consumed, leaves a gap -- harmless, sort still holds
   - Ceiling 9999: past it the pad overflows and natural sort breaks -- accepted for v1
-- [ ] Deferred: filename from RTC (PCF85063, I2C 0x51) `note_YYYYMMDD_HHMMSS.wav` once clock set via Sync (Companion `Date` header); needs I2C bus hoisted out of `audio_bsp` so codec + RTC share one bus
+- [x] RTC timestamp names from the PCF85063 on the codec’s I2C bus (ADR 0009).
 - [x] Record everything naively -- no warm-up detection, no sample discard (`record_task` has no discard logic; this is the implemented behavior)
 
 ## State machine (replace stub in `main.c`)
