@@ -1,0 +1,11 @@
+# Add to /etc/caddy/Caddyfile. Caddy gets and renews the certificate itself.
+# Replace the hostname with the Companion's public DNS name (an A record to the
+# server). The device's COMPANION_URL must use the same name.
+
+memo.example.com {
+	request_body {
+		# Same cap as the Companion's MAX_CONTENT_LENGTH.
+		max_size 32MB
+	}
+	reverse_proxy 127.0.0.1:8080
+}
