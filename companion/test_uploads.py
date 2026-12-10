@@ -68,6 +68,23 @@ class UploadsTest(unittest.TestCase):
         self.assertTrue(self.server.JOBS.empty())
         self.assertEqual(self.txt.read_text(), "first transcript\n")
 
+    def test_recovery_preserves_ambiguous_legacy_pair(self):
+        self.wav.write_bytes(b"new audio")
+        self.txt.write_text("older transcript")
+        with self.assertLogs(self.server.app.logger, "WARNING"):
+            self.server.enqueue_pending()
+        self.assertEqual(self.upload(b"new audio"), 409)
+        job = self.server.JOBS.get_nowait()
+        recovered = self.wav.with_name(job[1] + ".wav")
+        self.assertTrue(recovered.stem.startswith("recovered_"))
+        self.assertEqual(recovered.read_bytes(), b"new audio")
+        with patch("stt.transcribe", return_value="new transcript"), patch.object(self.server, "send_keyword") as send:
+            self.server.transcribe_capture(None, *job)
+            send.assert_not_called()
+        self.assertEqual(self.txt.with_name(job[1] + ".txt").read_text(), "new transcript\n")
+        self.assertEqual(self.txt.read_text(), "older transcript")
+        self.assertTrue(self.server.JOBS.empty())
+
     def test_recovery_removes_verified_wav_after_transcript_commit(self):
         self.wav.write_bytes(b"original")
         self.txt.write_text("transcript")

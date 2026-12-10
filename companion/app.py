@@ -5,6 +5,7 @@ from threading import Lock, Thread
 import hashlib
 import os
 import traceback
+from uuid import uuid4
 
 from flask import Flask, g, request, send_from_directory
 from werkzeug.utils import secure_filename
@@ -137,6 +138,8 @@ def transcribe_capture(model, device, capture):
             file.flush()
             os.fsync(file.fileno())
         tmp.replace(final)  # atomic: GET /transcripts lists it only when complete
+        # Audio is deleted once its Transcript is committed (ADR 0013): the
+        # Companion keeps text only, and the device keeps the audio.
         sync_directory(final.parent)
         audio_path.unlink()
         # A re-upload that transcribes clears its old quarantined copy.
@@ -144,15 +147,16 @@ def transcribe_capture(model, device, capture):
         (broken / f"{capture}.wav").unlink(missing_ok=True)
         (broken / f"{capture}.err").unlink(missing_ok=True)
     except Exception as e:
-        # The full text goes to the .err file.
         reason = (str(e).strip().splitlines() or [type(e).__name__])[-1]
-        print(f"Broken Capture {capture}, quarantined: {reason}", flush=True)
+        print(f"Broken Capture {device}/{capture}, quarantined: {reason}", flush=True)
         try:
             quarantine(device, capture)
         except Exception as q:
-            print(f"Could not quarantine {capture}: {q}", flush=True)
+            print(f"Could not quarantine {device}/{capture}: {q}", flush=True)
     else:
-        send_keyword(device, capture, text)
+        # An ambiguous pre-upgrade WAV may already have triggered its Keyword.
+        if not capture.startswith("recovered_"):
+            send_keyword(device, capture, text)
 
 
 def transcribe_worker(model):
@@ -165,26 +169,43 @@ def transcribe_worker(model):
 
 
 def enqueue_pending():
-    # State-driven recovery: any committed WAV without a .txt is pending.
-    # Runs at startup so crashes / failed jobs get retried idempotently.
     for captures in DATA.glob("*/captures"):
         device = captures.parent.name
         transcripts = captures.parent / "transcripts"
         for part in captures.glob("*.part"):
             part.unlink()
-        for wav in captures.glob("*.wav"):
+        for wav in list(captures.glob("*.wav")):
             receipt = transcripts / f"{wav.stem}.sha256"
-            if (transcripts / f"{wav.stem}.txt").exists():
-                if receipt.exists() and receipt.read_text() == wav_digest(wav):
-                    sync_directory(transcripts)
-                    wav.unlink()
+            digest = wav_digest(wav)
+            ready = (transcripts / f"{wav.stem}.txt").exists()
+            if (receipt.exists() and receipt.read_text() != digest) or (
+                ready and not receipt.exists()
+            ):
+                # Old releases could replace the WAV after transcription.
+                # Preserve the old transcript and transcribe these bytes separately.
+                stem = "recovered_" + uuid4().hex[:16]
+                new_wav = captures / f"{stem}.wav"
+                if (new_wav.exists() or (transcripts / f"{stem}.txt").exists()
+                        or (transcripts / f"{stem}.sha256").exists()
+                        or (captures.parent / "broken" / new_wav.name).exists()):
+                    raise FileExistsError(new_wav)
+                app.logger.warning("Recovering conflicting capture %s as %s", wav, new_wav.name)
+                wav.rename(new_wav)
+                sync_directory(captures)
+                wav = new_wav
+                receipt = transcripts / f"{stem}.sha256"
+                ready = False
+            if ready:
+                sync_directory(transcripts)
+                wav.unlink()
             else:
                 if not receipt.exists():
-                    store_digest(receipt, wav_digest(wav))
+                    store_digest(receipt, digest)
                 JOBS.put((device, wav.stem))
 
 
-# Load the model before accepting uploads.
+# Fail closed: load the model before serving, rather than serve 200s with no
+# transcriber behind them.
 _model = stt.load_model(STT_THREADS)
 enqueue_pending()
 Thread(target=transcribe_worker, args=(_model,), daemon=True).start()
