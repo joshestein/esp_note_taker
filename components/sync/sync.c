@@ -12,11 +12,13 @@
 #include "esp_wifi.h"
 #include "mdns.h"
 #include "nvs_flash.h"
+#include "rtc.h"
 #include "wifi_secrets.h"
 #include <dirent.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 
 static const char *TAG = "sync";
@@ -652,6 +654,20 @@ static void download_transcripts(esp_http_client_handle_t client,
   }
 }
 
+// Correct the board clock once per Sync, using the first valid HTTP Date.
+static esp_err_t handle_http_header(esp_http_client_event_t *event) {
+  bool *clock_set = event->user_data;
+  if (event->event_id == HTTP_EVENT_ON_HEADER && !*clock_set &&
+      strcasecmp(event->header_key, "Date") == 0) {
+    struct tm utc = {};
+    const char *end = strptime(event->header_value, "%a, %d %b %Y %H:%M:%S GMT", &utc);
+    if (end != NULL && *end == '\0') {
+      *clock_set = pcf85063_set(&utc) == ESP_OK;
+    }
+  }
+  return ESP_OK;
+}
+
 static void sync_task(void *arg) {
   result = (sync_result_t){};
   char companion_ip[16] = {};
@@ -681,7 +697,10 @@ static void sync_task(void *arg) {
   // One client handle for the whole session: the bearer token is set once here
   // and rides every request, since the Companion 401s anything without it. The
   // socket is not held open between requests.
+  bool clock_set = false;
   esp_http_client_config_t http_cfg = {
+      .event_handler = handle_http_header,
+      .user_data = &clock_set,
       .url = base_url,
       .timeout_ms = HTTP_TIMEOUT_MS,
   };
