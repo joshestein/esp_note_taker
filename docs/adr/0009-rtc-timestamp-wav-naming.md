@@ -19,11 +19,7 @@ while the clock has never been set. **The "is the clock trusted?" signal is read
 from the RTC's oscillator-stop bit, not from any SD or NVS flag** — so it survives an
 SD wipe. Time is set at Sync from the Companion's `Date` header.
 
-Timestamps are monotonic for free (the device records one Capture at a time, so no
-same-second collision) and identity is no longer derived from SD state, so an SD wipe
-can no longer reissue a name. The counter regime is reachable only before the first
-Sync, when nothing has yet reached the Companion — so its reset-on-wipe has nothing
-to clobber. Deep sleep does not drift the clock: the PCF85063 is a separate always-
+With a trusted clock, wiping the SD card does not reset the name sequence. Deep sleep does not drift the clock: the PCF85063 is a separate always-
 powered chip, not the ESP internal RTC. Residual crystal drift (~±20 ppm) is
 re-corrected from the `Date` header every Sync.
 
@@ -36,18 +32,17 @@ re-corrected from the `Date` header every Sync.
 - **Force / prompt a Sync before the first recording.** Breaks the core promise that
   a Record-Button press records immediately; a device with no reachable Companion
   (fresh unbox, away from home LAN) could not capture at all.
-- **No-clobber on the Companion** (reject an upload whose name exists with different
-  content, 409 instead of overwrite). **Deferred, not adopted.** With the above,
-  in-scope collisions (SD wipe pre/post first Sync) are structurally impossible, so
-  no-clobber only guards the out-of-scope tail (device swap onto an old Companion,
-  a wrong `Date` header) at the cost of breaking the clean idempotent-by-filename
-  contract (retries must still 200, forcing content comparison). Revisit if device
-  rehoming becomes a supported flow.
+- **Companion collision handling (revised for hosted deployment).** The hosted
+  Companion retains text after deleting the WAV. A per-device digest lets it
+  acknowledge a lost response even after transcription. A different recording
+  with the same name receives 409. The firmware persists a fresh name on the
+  card and retries. This also covers legacy counters and clock corrections.
 
 ## Consequences
 
 - Numeric and timestamp stems coexist on device and Companion; the transcript diff
   is string-based and format-agnostic, so no migration of existing `note_NNNN` files
   is needed.
-- A fully dead device (RTC backup power lost) falls back to the counter regime on
-  cold boot — treated as out of scope, same class as device replacement.
+- A stopped or unreadable RTC, or a timestamp already on the card, uses the
+  counter fallback. A collision with a recording on the Companion takes the
+  same 409 recovery path as a legacy file.
