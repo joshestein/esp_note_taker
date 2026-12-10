@@ -184,7 +184,7 @@ Thread(target=transcribe_worker, args=(_model,), daemon=True).start()
 
 @app.route("/captures/<string:capture>.wav", methods=["POST"])
 def upload_capture(capture):
-    if not capture or capture != secure_filename(capture):
+    if capture != secure_filename(capture):
         return {"error": "invalid capture name"}, 400
     captures = device_dir(g.device, "captures")
     final_name = captures / f"{capture}.wav"
