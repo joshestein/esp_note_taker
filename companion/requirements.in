@@ -1,0 +1,8 @@
+# Direct dependencies. requirements.txt is the pinned lock made from this file:
+#   uv pip compile requirements.in -o requirements.txt --python-version 3.12
+flask
+python-dotenv
+numpy
+onnx-asr[cpu,hub]
+# Production server (Linux). Flask's own server is for development only.
+gunicorn
