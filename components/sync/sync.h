@@ -15,7 +15,7 @@ typedef enum {
   SYNC_OK = 0,
   SYNC_ERR_WIFI,          // saved network was in range but would not join
   SYNC_ERR_NO_KNOWN_WIFI, // scanned: no saved network in range
-  SYNC_ERR_NO_COMPANION,  // COMPANION_URL host did not resolve
+  SYNC_ERR_NO_COMPANION,  // host did not resolve, or Companion unavailable
   SYNC_ERR_UNAUTHORIZED,  // 401: wrong token, permanent until reflash
   SYNC_ERR_INTERNAL,
 } sync_error_t;
