@@ -2,28 +2,17 @@ from pathlib import Path
 from queue import Queue
 from tempfile import NamedTemporaryFile
 from threading import Thread
-import hmac
 import os
 import traceback
 
-from dotenv import load_dotenv
-from flask import Flask, request, send_from_directory
+from flask import Flask, g, request, send_from_directory
 from werkzeug.utils import secure_filename
 
+import devices
 import stt
-from config import STT_THREADS
+from config import DATA, DEVICES_FILE, STT_THREADS
 from inbox import is_set_up, send
 from keywords import KEYWORDS, parse
-
-load_dotenv()
-
-BASE = Path(__file__).resolve().parent
-CAPTURES = BASE / "captures"
-CAPTURES.mkdir(exist_ok=True)
-TRANSCRIPTS = BASE / "transcripts"
-TRANSCRIPTS.mkdir(exist_ok=True)
-BROKEN = CAPTURES / "broken"
-BROKEN.mkdir(exist_ok=True)
 
 app = Flask(__name__)
 # Max upload size is 32 MB
@@ -31,65 +20,85 @@ app.config['MAX_CONTENT_LENGTH'] = 32 * 1000 * 1000
 # Longest gap between upload chunks before the upload is treated as dead.
 UPLOAD_STALL_TIMEOUT_S = 30
 
-# Shared bearer token, hardcoded on both sides (device in wifi_secrets.h).
-# Fail closed: no default -- refuse to start rather than run with a public secret.
-_token = os.environ.get("COMPANION_TOKEN")
-if not _token:
-    raise RuntimeError(
-        "COMPANION_TOKEN env var must be set (shared bearer secret, no default)"
-    )
-COMPANION_TOKEN: str = _token
+# One token per device (ADR 0013). Fail closed: no devices file, no server.
+DEVICES = devices.load(DEVICES_FILE)
 
-for _service in sorted({k.service for k in KEYWORDS}):
-    if not is_set_up(_service):
-        print(f"{_service} is not set up: its Keywords are off", flush=True)
+if any(d.keywords for d in DEVICES.values()):
+    for _service in sorted({k.service for k in KEYWORDS}):
+        if not is_set_up(_service):
+            print(f"{_service} is not set up: its Keywords are off", flush=True)
 
-JOBS = Queue()
+JOBS = Queue()  # (device, capture stem)
+
+KINDS = ("captures", "transcripts", "broken")
+
+
+def device_dir(device: str, kind: str) -> Path:
+    """data/<device>/<kind>: captures, transcripts or broken.
+
+    Capture names are unique for one device only, so every file is filed under
+    the device that sent it. The folders are made at startup.
+    """
+    return DATA / device / kind
+
+
+for _device in DEVICES:
+    for _kind in KINDS:
+        device_dir(_device, _kind).mkdir(parents=True, exist_ok=True)
 
 
 @app.before_request
-def require_bearer_token():
+def require_device_token():
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    if scheme != "Bearer" or not hmac.compare_digest(token, COMPANION_TOKEN):
+    device = devices.authenticate(DEVICES, token) if scheme == "Bearer" else None
+    if device is None:
         return "", 401  # contract: empty body
+    g.device = device
 
 
 @app.route("/transcripts", methods=["GET"])
 def transcripts():
-    return [f.name for f in TRANSCRIPTS.glob("*.txt")]
+    return [f.name for f in device_dir(g.device, "transcripts").glob("*.txt")]
 
 
 @app.route("/transcripts/<string:name>", methods=["GET"])
 def transcript(name):
     if not name.endswith(".txt"):
         return "", 404
-    return send_from_directory(TRANSCRIPTS, name)
+    return send_from_directory(device_dir(g.device, "transcripts"), name)
 
 
-def quarantine(capture):
+def quarantine(device, capture):
     # Reason first, then the WAV: a crash in between leaves the WAV in
     # captures/ to retry, and a later success clears the stale .err.
-    (BROKEN / f"{capture}.err").write_text(traceback.format_exc())
-    (CAPTURES / f"{capture}.wav").replace(BROKEN / f"{capture}.wav")
+    broken = device_dir(device, "broken")
+    # Startup makes it only for registered devices; this may be a removed one.
+    broken.mkdir(parents=True, exist_ok=True)
+    (broken / f"{capture}.err").write_text(traceback.format_exc())
+    (device_dir(device, "captures") / f"{capture}.wav").replace(broken / f"{capture}.wav")
 
 
-def send_keyword(capture, text):
+def send_keyword(device, capture, text):
     # The Transcript is already committed, so a failure here only logs: it
     # never makes a Broken Capture and is not retried (ADR 0012).
+    record = DEVICES.get(device)
+    if record is None or not record.keywords:
+        return
     match = parse(text)
     if match is None:
         return
     keyword = match.keyword
     try:
         if send(keyword.service, capture, {"text": match.text, **keyword.fields}):
-            print(f"{keyword.name} from {capture}: {match.text}", flush=True)
+            print(f"{keyword.name} from {device}/{capture}: {match.text}", flush=True)
         else:
             print(
-                f"{keyword.name} in {capture} skipped: {keyword.service} is not set up",
+                f"{keyword.name} in {device}/{capture} skipped: "
+                f"{keyword.service} is not set up",
                 flush=True,
             )
     except Exception as e:
-        print(f"{keyword.name} in {capture} failed: {e}", flush=True)
+        print(f"{keyword.name} in {device}/{capture} failed: {e}", flush=True)
 
 
 def sync_directory(path):
@@ -102,10 +111,10 @@ def sync_directory(path):
 
 def transcribe_worker(model):
     while True:
-        capture = JOBS.get()
+        device, capture = JOBS.get()
         try:
-            audio_path = CAPTURES / f"{capture}.wav"
-            final = TRANSCRIPTS / f"{capture}.txt"
+            audio_path = device_dir(device, "captures") / f"{capture}.wav"
+            final = device_dir(device, "transcripts") / f"{capture}.txt"
             tmp = final.with_name(final.name + ".part")
             text = stt.transcribe(model, audio_path)
             with tmp.open("w") as file:
@@ -115,18 +124,19 @@ def transcribe_worker(model):
             tmp.replace(final)  # atomic: GET /transcripts lists it only when complete
             sync_directory(final.parent)
             # A re-upload that transcribes clears its old quarantined copy.
-            (BROKEN / f"{capture}.wav").unlink(missing_ok=True)
-            (BROKEN / f"{capture}.err").unlink(missing_ok=True)
+            broken = device_dir(device, "broken")
+            (broken / f"{capture}.wav").unlink(missing_ok=True)
+            (broken / f"{capture}.err").unlink(missing_ok=True)
         except Exception as e:
             # The full text goes to the .err file.
             reason = (str(e).strip().splitlines() or [type(e).__name__])[-1]
             print(f"Broken Capture {capture}, quarantined: {reason}", flush=True)
             try:
-                quarantine(capture)
+                quarantine(device, capture)
             except Exception as q:
                 print(f"Could not quarantine {capture}: {q}", flush=True)
         else:
-            send_keyword(capture, text)
+            send_keyword(device, capture, text)
         finally:
             JOBS.task_done()
 
@@ -134,11 +144,14 @@ def transcribe_worker(model):
 def enqueue_pending():
     # State-driven recovery: any committed WAV without a .txt is pending.
     # Runs at startup so crashes / failed jobs get retried idempotently.
-    for part in CAPTURES.glob("*.part"):
-        part.unlink()
-    for wav in CAPTURES.glob("*.wav"):
-        if not (TRANSCRIPTS / f"{wav.stem}.txt").exists():
-            JOBS.put(wav.stem)
+    for captures in DATA.glob("*/captures"):
+        device = captures.parent.name
+        transcripts = captures.parent / "transcripts"
+        for part in captures.glob("*.part"):
+            part.unlink()
+        for wav in captures.glob("*.wav"):
+            if not (transcripts / f"{wav.stem}.txt").exists():
+                JOBS.put((device, wav.stem))
 
 
 # Load the model before accepting uploads.
@@ -151,7 +164,8 @@ enqueue_pending()
 def upload_capture(capture):
     if not capture or capture != secure_filename(capture):
         return {"error": "invalid capture name"}, 400
-    final_name = CAPTURES / f"{capture}.wav"
+    captures = device_dir(g.device, "captures")
+    final_name = captures / f"{capture}.wav"
     tmp_name = None
     size = 0
 
@@ -164,7 +178,7 @@ def upload_capture(capture):
         sock.settimeout(UPLOAD_STALL_TIMEOUT_S)
 
     try:
-        with NamedTemporaryFile(dir=CAPTURES, suffix=".part", delete=False) as file:
+        with NamedTemporaryFile(dir=captures, suffix=".part", delete=False) as file:
             tmp_name = Path(file.name)
             while chunk := request.stream.read(8192):
                 file.write(chunk)
@@ -183,5 +197,5 @@ def upload_capture(capture):
         if tmp_name is not None:
             tmp_name.unlink(missing_ok=True)
 
-    JOBS.put(capture)
+    JOBS.put((g.device, capture))
     return {"stored": final_name.name, "size": size}, 200
