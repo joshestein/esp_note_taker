@@ -1,0 +1,49 @@
+# systemd unit for the hosted Companion (ADR 0013). Install:
+#
+#   sudo useradd --system --home /opt/companion --shell /usr/sbin/nologin companion
+#   sudo install -d -o companion -g companion /opt/companion/data /opt/companion/hf
+#   cd /opt/companion
+#   sudo -u companion env HF_HOME=/opt/companion/hf .venv/bin/python -c 'import stt; stt.load_model(2)'
+#   sudo cp deploy/companion.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now companion
+#
+# Layout under /opt/companion: the companion/ source, .venv/, devices.json,
+# data/ and hf/ (model cache, ~2.5 GB). Caddy terminates TLS in front of it
+# (see Caddyfile).
+
+[Unit]
+Description=Voice memo Companion
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=companion
+Group=companion
+WorkingDirectory=/opt/companion
+Environment=COMPANION_DATA=/opt/companion/data
+Environment=COMPANION_DEVICES=/opt/companion/devices.json
+Environment=HF_HOME=/opt/companion/hf
+Environment=STT_THREADS=2
+# One worker: the model and the transcription queue live in one process, and a
+# second worker would load a second model. Threads serve requests while the
+# worker thread transcribes. No --preload: the transcription thread would be
+# started in the master and lost at fork.
+ExecStart=/opt/companion/.venv/bin/gunicorn --workers 1 --threads 4 \
+    --bind 127.0.0.1:8080 --timeout 120 app:app
+Restart=on-failure
+RestartSec=5
+
+# Transcription is not urgent: other apps on the box come first.
+Nice=10
+# fp32 model ~2.3 GB + one 60 s piece ~1 GB. An OOM kills this service, not
+# Postgres.
+MemoryMax=5G
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/companion/data /opt/companion/hf
+
+[Install]
+WantedBy=multi-user.target
