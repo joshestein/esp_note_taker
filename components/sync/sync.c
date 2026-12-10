@@ -2,6 +2,7 @@
 #include "app_events.h"
 #include "config.h"
 #include "esp_check.h"
+#include "esp_crt_bundle.h"
 #include "esp_eap_client.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
@@ -10,7 +11,7 @@
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
-#include "mdns.h"
+#include "lwip/netdb.h"
 #include "nvs_flash.h"
 #include "rtc.h"
 #include "esp_random.h"
@@ -18,9 +19,9 @@
 #include <dirent.h>
 #include <stdint.h>
 #include <inttypes.h>
+#include <strings.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <unistd.h>
 
 static const char *TAG = "sync";
@@ -29,8 +30,9 @@ static const char *TAG = "sync";
 #define WIFI_MAX_RETRIES 3
 // Cap on scan records pulled when picking a network.
 #define WIFI_SCAN_MAX_AP 10
-#define MDNS_RESOLVE_TIMEOUT_MS 3000
 #define HTTP_TIMEOUT_MS 10000
+// COMPANION_URL + "/transcripts/" + a name.
+#define URL_LEN (sizeof(COMPANION_URL) + 16 + MAX_NAME_LEN)
 
 // Streamed from SD straight to the socket, so RAM stays flat regardless of how
 // long the memo is (ADR 0006).
@@ -305,28 +307,34 @@ static void wifi_disconnect(void) {
   ESP_LOGI(TAG, "Radio off");
 }
 
-// Resolve the Companion's per-owner mDNS hostname to an address, bounded. The
-// hostname is hardcoded (wifi_secrets.h).
-// Writes the dotted-quad into `out` for the HTTP client to use as the host.
-static esp_err_t resolve_companion(char *out, size_t len) {
-  esp_err_t err = mdns_init();
-  if (err != ESP_OK) {
-    ESP_LOGE(TAG, "mdns_init failed: %s", esp_err_to_name(err));
-    return err;
+// Look up the Companion's host before the first request, so "no companion" is
+// a distinct, session-level error and not a failure of every file. A public
+// name goes to the network's DNS server; a ".local" name (a Companion on the
+// LAN, for development) goes out as an mDNS query, built into lwIP. lwIP caches
+// the answer, so the HTTP client's own lookup costs nothing.
+static esp_err_t resolve_companion(void) {
+  // The host: between "://" and the next ':' or '/'. A substring of the URL,
+  // so a buffer the URL's size always holds it.
+  char host[sizeof(COMPANION_URL)];
+  const char *start = strstr(COMPANION_URL, "://");
+  const size_t n = start != NULL ? strcspn(start + 3, ":/") : 0;
+  if (n == 0) {
+    ESP_LOGE(TAG, "Bad COMPANION_URL: %s", COMPANION_URL);
+    return ESP_ERR_INVALID_ARG;
   }
+  memcpy(host, start + 3, n);
+  host[n] = '\0';
 
-  esp_ip4_addr_t addr = {};
-  err = mdns_query_a(COMPANION_HOSTNAME, MDNS_RESOLVE_TIMEOUT_MS, &addr);
-  mdns_free();
-
-  if (err != ESP_OK) {
-    ESP_LOGE(TAG, "Could not resolve %s.local: %s", COMPANION_HOSTNAME,
-             esp_err_to_name(err));
-    return err;
+  const struct addrinfo hints = {.ai_family = AF_INET,
+                                 .ai_socktype = SOCK_STREAM};
+  struct addrinfo *res = NULL;
+  const int err = getaddrinfo(host, NULL, &hints, &res);
+  if (err != 0 || res == NULL) {
+    ESP_LOGE(TAG, "Could not resolve %s (error %d)", host, err);
+    return ESP_FAIL;
   }
-
-  snprintf(out, len, IPSTR, IP2STR(&addr));
-  ESP_LOGI(TAG, "Companion %s.local is at %s", COMPANION_HOSTNAME, out);
+  freeaddrinfo(res);
+  ESP_LOGI(TAG, "Companion %s resolved", host);
   return ESP_OK;
 }
 
@@ -369,8 +377,6 @@ static int compare_names(const void *a, const void *b) {
 // into SYNCED_DIR on a 200, so presence at the top level IS the unsynced flag.
 // No index, no state file, nothing to corrupt.
 //
-// Sorted so uploads go oldest-first (note_NNNN is zero-padded, so lexical order
-// is chronological).
 static int list_unsynced(void) {
   DIR *dir = opendir(SD_MOUNT_POINT);
   if (dir == NULL) {
@@ -401,8 +407,8 @@ static int list_unsynced(void) {
 #define POST_CONNECT_FAILED (-2)
 
 // Returns the HTTP status, or a negative value if the request never completed.
-static int post_capture(esp_http_client_handle_t client, const char *base_url,
-                        const char *path, const char *name) {
+static int post_capture(esp_http_client_handle_t client, const char *path,
+                        const char *name) {
   FILE *file = fopen(path, "rb");
   if (file == NULL) {
     ESP_LOGE(TAG, "Cannot open %s", path);
@@ -412,8 +418,8 @@ static int post_capture(esp_http_client_handle_t client, const char *base_url,
   long size = ftell(file);
   rewind(file);
 
-  char url[128];
-  snprintf(url, sizeof(url), "%s/captures/%s", base_url, name);
+  char url[URL_LEN];
+  snprintf(url, sizeof(url), COMPANION_URL "/captures/%s", name);
   esp_http_client_set_url(client, url);
   esp_http_client_set_method(client, HTTP_METHOD_POST);
   esp_http_client_set_header(client, "Content-Type", "audio/wav");
@@ -461,8 +467,7 @@ static int post_capture(esp_http_client_handle_t client, const char *base_url,
 // session-level failure (auth or unavailable service) -- a per-file failure is counted and skipped, so
 // that one unsendable Capture cannot become a poison pill that aborts every
 // future sync and silently blocks everything behind it (see CONTEXT.md).
-static bool upload_captures(esp_http_client_handle_t client,
-                            const char *base_url) {
+static bool upload_captures(esp_http_client_handle_t client) {
   const int count = list_unsynced();
 
   for (int i = 0; i < count; i++) {
@@ -471,7 +476,7 @@ static bool upload_captures(esp_http_client_handle_t client,
     snprintf(from, sizeof(from), "%s/%s", SD_MOUNT_POINT, name);
     snprintf(to, sizeof(to), "%s/%s", SYNCED_DIR, name);
 
-    int status = post_capture(client, base_url, from, name);
+    int status = post_capture(client, from, name);
     if (status == 409) {
       // Different audio already owns this stem (or its old transcript predates
       // receipts). Persist a fresh stem before retrying so a reset is harmless.
@@ -485,7 +490,7 @@ static bool upload_captures(esp_http_client_handle_t client,
           rename(from, fresh_path) == 0) {
         strlcpy(from, fresh_path, sizeof(from));
         strlcpy(names[i], fresh, MAX_NAME_LEN);
-        status = post_capture(client, base_url, from, name);
+        status = post_capture(client, from, name);
       }
     }
 
@@ -551,9 +556,9 @@ static bool have_transcript(const char *name) {
 // EOF. That atomicity is what makes the presence-diff safe: a truncated .txt
 // would otherwise look like "already have it" forever (ADR 0006).
 static bool download_transcript(esp_http_client_handle_t client,
-                                const char *base_url, const char *name) {
-  char url[128];
-  snprintf(url, sizeof(url), "%s/transcripts/%s", base_url, name);
+                                const char *name) {
+  char url[URL_LEN];
+  snprintf(url, sizeof(url), COMPANION_URL "/transcripts/%s", name);
   esp_http_client_set_url(client, url);
   esp_http_client_set_method(client, HTTP_METHOD_GET);
 
@@ -608,11 +613,8 @@ static bool download_transcript(esp_http_client_handle_t client,
 }
 
 // Fetch the Companion's list of ready Transcripts and pull the ones we lack.
-static void download_transcripts(esp_http_client_handle_t client,
-                                 const char *base_url) {
-  char url[128];
-  snprintf(url, sizeof(url), "%s/transcripts", base_url);
-  esp_http_client_set_url(client, url);
+static void download_transcripts(esp_http_client_handle_t client) {
+  esp_http_client_set_url(client, COMPANION_URL "/transcripts");
   esp_http_client_set_method(client, HTTP_METHOD_GET);
 
   if (esp_http_client_open(client, 0) != ESP_OK) {
@@ -674,7 +676,7 @@ static void download_transcripts(esp_http_client_handle_t client,
 
   // A failed fetch is not a sync failure: the next sync asks again.
   for (int i = 0; i < count; i++) {
-    if (download_transcript(client, base_url, names[i])) {
+    if (download_transcript(client, names[i])) {
       result.downloaded++;
       ESP_LOGI(TAG, "Downloaded %s", names[i]);
     }
@@ -697,8 +699,6 @@ static esp_err_t handle_http_header(esp_http_client_event_t *event) {
 
 static void sync_task(void *arg) {
   result = (sync_result_t){};
-  char companion_ip[16] = {};
-  char base_url[48];
   esp_http_client_handle_t client = NULL;
 
   if (!alloc_buffers()) {
@@ -713,23 +713,33 @@ static void sync_task(void *arg) {
   }
 
   set_phase(SYNC_PHASE_RESOLVING);
-  if (resolve_companion(companion_ip, sizeof(companion_ip)) != ESP_OK) {
+  if (resolve_companion() != ESP_OK) {
     result.error = SYNC_ERR_NO_COMPANION;
     goto done; // session-level: no point retrying files
   }
 
-  snprintf(base_url, sizeof(base_url), "http://%s:%d", companion_ip,
-           COMPANION_PORT);
-
   // One client handle for the whole session: the bearer token is set once here
-  // and rides every request, since the Companion 401s anything without it. The
-  // socket is not held open between requests.
+  // and rides every request, since the Companion 401s anything without it.
+  //
+  // The socket is not held open between requests: esp_http_client_open()
+  // always makes a new connection (IDF v6.0). With https that is a TLS
+  // handshake per request, so the handle keeps the TLS session ticket from the
+  // first one: each later handshake resumes it and skips the key exchange and
+  // the certificate check.
+  //
+  // The certificate is checked against the IDF root bundle. Its dates are not
+  // checked (CONFIG_MBEDTLS_HAVE_TIME_DATE is off): the clock may be unset
+  // before the first Sync, and the Sync is what sets it.
   bool clock_set = false;
   esp_http_client_config_t http_cfg = {
       .event_handler = handle_http_header,
       .user_data = &clock_set,
-      .url = base_url,
+      .url = COMPANION_URL,
       .timeout_ms = HTTP_TIMEOUT_MS,
+      .crt_bundle_attach = esp_crt_bundle_attach,
+#if CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS
+      .save_client_session = strncmp(COMPANION_URL, "https://", 8) == 0,
+#endif
   };
   client = esp_http_client_init(&http_cfg);
   if (client == NULL) {
@@ -744,12 +754,12 @@ static void sync_task(void *arg) {
   clean_stray_parts();
 
   set_phase(SYNC_PHASE_UPLOADING);
-  if (!upload_captures(client, base_url)) {
+  if (!upload_captures(client)) {
     goto done; // upload_captures set the session-level error
   }
 
   set_phase(SYNC_PHASE_DOWNLOADING);
-  download_transcripts(client, base_url);
+  download_transcripts(client);
 
 done:
   if (client != NULL) {
@@ -769,7 +779,9 @@ esp_err_t sync_init(void) {
 }
 
 esp_err_t sync_start(void) {
-  BaseType_t err = xTaskCreate(sync_task, "sync_task", 8192, NULL, 5, NULL);
+  // 12 KB, not 8: the TLS handshake (ECDHE and certificate checks) runs on
+  // this stack. Held only while a Sync runs.
+  BaseType_t err = xTaskCreate(sync_task, "sync_task", 12288, NULL, 5, NULL);
   return (err == pdPASS) ? ESP_OK : ESP_FAIL;
 }
 

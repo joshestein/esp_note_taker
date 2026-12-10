@@ -25,11 +25,12 @@
      .ca_cert = OFFICE_CA_PEM},                                                \
   }
 
-// Per-owner Companion mDNS hostname, resolved at the start of each sync.
-#define COMPANION_HOSTNAME "josh-memo"
-#define COMPANION_PORT 8080
+// Companion base URL, no trailing slash. https:// for the hosted Companion;
+// http://<name>.local:<port> for a Companion on the LAN (development).
+#define COMPANION_URL "https://memo.example.com"
 
-// Shared bearer token, identical to the Companion's COMPANION_TOKEN.
+// This device's bearer token, printed once by the Companion's
+//   python devices.py add <device-id>
 #define COMPANION_TOKEN "change-me"
 
 #endif
