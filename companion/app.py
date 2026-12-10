@@ -61,6 +61,8 @@ def transcripts():
 
 @app.route("/transcripts/<string:name>", methods=["GET"])
 def transcript(name):
+    if not name.endswith(".txt"):
+        return "", 404
     return send_from_directory(TRANSCRIPTS, name)
 
 
