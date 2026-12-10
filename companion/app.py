@@ -1,7 +1,8 @@
 from pathlib import Path
 from queue import Queue
 from tempfile import NamedTemporaryFile
-from threading import Thread
+from threading import Lock, Thread
+import hashlib
 import os
 import traceback
 
@@ -28,6 +29,7 @@ if any(d.keywords for d in DEVICES.values()):
         if not is_set_up(_service):
             print(f"{_service} is not set up: its Keywords are off", flush=True)
 
+UPLOAD_COMMIT = Lock()  # One Gunicorn process, multiple upload threads.
 JOBS = Queue()  # (device, capture stem)
 
 KINDS = ("captures", "transcripts", "broken")
@@ -109,6 +111,21 @@ def sync_directory(path):
         os.close(fd)
 
 
+def wav_digest(path):
+    with path.open("rb") as wav:
+        return hashlib.file_digest(wav, "sha256").hexdigest()
+
+
+def store_digest(path, digest):
+    tmp = path.with_suffix(".sha256.part")
+    with tmp.open("w") as file:
+        file.write(digest)
+        file.flush()
+        os.fsync(file.fileno())
+    tmp.replace(path)
+    sync_directory(path.parent)
+
+
 def transcribe_capture(model, device, capture):
     try:
         audio_path = device_dir(device, "captures") / f"{capture}.wav"
@@ -156,13 +173,16 @@ def enqueue_pending():
             part.unlink()
         for wav in captures.glob("*.wav"):
             if not (transcripts / f"{wav.stem}.txt").exists():
+                receipt = transcripts / f"{wav.stem}.sha256"
+                if not receipt.exists():
+                    store_digest(receipt, wav_digest(wav))
                 JOBS.put((device, wav.stem))
 
 
 # Load the model before accepting uploads.
 _model = stt.load_model(STT_THREADS)
-Thread(target=transcribe_worker, args=(_model,), daemon=True).start()
 enqueue_pending()
+Thread(target=transcribe_worker, args=(_model,), daemon=True).start()
 
 
 @app.route("/captures/<string:capture>.wav", methods=["POST"])
@@ -171,6 +191,9 @@ def upload_capture(capture):
         return {"error": "invalid capture name"}, 400
     captures = device_dir(g.device, "captures")
     final_name = captures / f"{capture}.wav"
+    transcripts = device_dir(g.device, "transcripts")
+    receipt = transcripts / f"{capture}.sha256"
+    digest = hashlib.sha256()
     tmp_name = None
     size = 0
 
@@ -187,20 +210,41 @@ def upload_capture(capture):
             tmp_name = Path(file.name)
             while chunk := request.stream.read(8192):
                 file.write(chunk)
+                digest.update(chunk)
                 size += len(chunk)
             if request.content_length is not None and size != request.content_length:
                 raise ValueError("incomplete upload")
             file.flush()
             os.fsync(file.fileno())
-        tmp_name.replace(final_name)
-        sync_directory(final_name.parent)
+        fingerprint = digest.hexdigest()
+        with UPLOAD_COMMIT:
+            if receipt.exists():
+                if receipt.read_text() != fingerprint:
+                    return {"error": "capture name already used"}, 409
+            elif (transcripts / f"{capture}.txt").exists():
+                # A pre-upgrade transcript has no record of its source bytes.
+                return {"error": "unverified legacy transcript"}, 409
+            else:
+                broken = device_dir(g.device, "broken") / final_name.name
+                if broken.exists() and wav_digest(broken) != fingerprint:
+                    return {"error": "capture name already used"}, 409
+                store_digest(receipt, fingerprint)
+
+            # Receipt is durable first. A crash before the WAV commit leaves a
+            # reservation that a retry with the same bytes can finish.
+            if not final_name.exists() and not (transcripts / f"{capture}.txt").exists():
+                tmp_name.replace(final_name)
+                try:
+                    sync_directory(captures)
+                except OSError:
+                    final_name.unlink()
+                    raise
+                JOBS.put((g.device, capture))
     except Exception:
-        # Dropped upload / write error: never leave a stray .part or commit a
-        # partial file. Device leaves it unsynced and retries next sync.
+        app.logger.exception("Upload failed for %s", final_name)
         return {"error": "upload failed"}, 500
     finally:
         if tmp_name is not None:
             tmp_name.unlink(missing_ok=True)
 
-    JOBS.put((g.device, capture))
     return {"stored": final_name.name, "size": size}, 200

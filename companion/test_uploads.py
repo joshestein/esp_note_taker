@@ -1,0 +1,58 @@
+import hashlib
+import importlib.util
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from pathlib import Path
+from unittest.mock import patch
+
+import config
+import devices
+
+
+class UploadsTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        registry = root / "devices.json"
+        self.token = devices.add(registry, "test")
+        spec = importlib.util.spec_from_file_location("test_companion_app", Path(__file__).with_name("app.py"))
+        self.server = importlib.util.module_from_spec(spec)
+        with patch.object(config, "DATA", root), patch.object(config, "DEVICES_FILE", registry), \
+                patch("stt.load_model"), patch("threading.Thread.start"):
+            spec.loader.exec_module(self.server)
+        self.client = self.server.app.test_client()
+        self.wav = root / "test/captures/note_0001.wav"
+        self.txt = root / "test/transcripts/note_0001.txt"
+        self.receipt = self.txt.with_suffix(".sha256")
+
+    def upload(self, body):
+        return self.client.post("/captures/note_0001.wav", data=body,
+                                headers={"Authorization": f"Bearer {self.token}"}).status_code
+
+    def test_overlapping_uploads_keep_the_winning_body(self):
+        barrier = Barrier(2)
+
+        def submit(body):
+            with self.server.app.test_client() as client:
+                barrier.wait(timeout=3)
+                response = client.post("/captures/note_0001.wav", data=body,
+                                       headers={"Authorization": f"Bearer {self.token}"})
+                return response.status_code, body
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = dict(pool.map(submit, [b"a" * 10000, b"b" * 10000]))
+        self.assertEqual(set(results), {200, 409})
+        self.assertEqual(self.wav.read_bytes(), results[200])
+        self.assertEqual(self.receipt.read_text(), hashlib.sha256(results[200]).hexdigest())
+        self.assertEqual(self.server.JOBS.qsize(), 1)
+        self.assertEqual(list(self.wav.parent.glob("*.part")), [])
+
+    def test_retry_finishes_interrupted_upload_commit(self):
+        self.receipt.write_text(hashlib.sha256(b"original").hexdigest())
+        self.assertEqual(self.upload(b"different"), 409)
+        self.assertEqual(self.upload(b"original"), 200)
+        self.assertEqual(self.wav.read_bytes(), b"original")
+        self.assertEqual(self.server.JOBS.qsize(), 1)
