@@ -326,6 +326,15 @@ static void set_phase(sync_phase_t phase) {
   app_events_set(SYNC_PROGRESS_BIT);
 }
 
+// End every request with this, not a bare esp_http_client_close(). Body bytes
+// that arrive with the headers wait in the client's buffer, and close() leaves
+// them there: the next request would read them as the start of its own body.
+// (esp_http_client_flush_response() does not clear them either.)
+static void end_request(esp_http_client_handle_t client) {
+  esp_http_client_clear_response_buffer(client);
+  esp_http_client_close(client);
+}
+
 // --- Upload phase ------------------------------------------------------------
 
 // Owned by the sync task: allocated when it starts, freed when it ends. Held for
@@ -438,7 +447,7 @@ static int post_capture(esp_http_client_handle_t client, const char *path, const
            ms > 0 ? (int64_t)size / ms * 1000 / 1024 : 0);
 
   fclose(file);
-  esp_http_client_close(client);
+  end_request(client);
   return status;
 }
 
@@ -547,7 +556,7 @@ static bool download_transcript(esp_http_client_handle_t client, const char *nam
   if (status != 200) {
     // 404 just means not transcribed yet: skip, try again next sync.
     ESP_LOGW(TAG, "Transcript %s not ready (status %d)", name, status);
-    esp_http_client_close(client);
+    end_request(client);
     return false;
   }
 
@@ -559,7 +568,7 @@ static bool download_transcript(esp_http_client_handle_t client, const char *nam
   FILE *file = fopen(part_path, "wb");
   if (file == NULL) {
     ESP_LOGE(TAG, "Cannot open %s", part_path);
-    esp_http_client_close(client);
+    end_request(client);
     return false;
   }
 
@@ -577,7 +586,7 @@ static bool download_transcript(esp_http_client_handle_t client, const char *nam
   }
 
   fclose(file);
-  esp_http_client_close(client);
+  end_request(client);
 
   if (!ok || rename(part_path, final_path) != 0) {
     remove(part_path); // never leave a truncated .txt behind
@@ -602,7 +611,7 @@ static void download_transcripts(esp_http_client_handle_t client) {
   if (length < 0 || status != 200) {
     result.error = status == 401 ? SYNC_ERR_UNAUTHORIZED : SYNC_ERR_NO_COMPANION;
     ESP_LOGW(TAG, "Transcript list unavailable (status %d)", status);
-    esp_http_client_close(client);
+    end_request(client);
     return;
   }
 
@@ -644,7 +653,7 @@ static void download_transcripts(esp_http_client_handle_t client) {
       }
     }
   }
-  esp_http_client_close(client);
+  end_request(client);
 
   // A failed fetch is not a sync failure: the next sync asks again.
   for (int i = 0; i < count; i++) {
