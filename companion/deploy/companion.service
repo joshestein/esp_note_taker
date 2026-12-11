@@ -24,6 +24,9 @@ Environment=COMPANION_DATA=/opt/companion/data
 Environment=COMPANION_DEVICES=/opt/companion/devices.json
 Environment=HF_HOME=/opt/companion/hf
 Environment=STT_THREADS=2
+# onnxruntime sends usage events to Microsoft by default. Off: no outside vendor
+# in the speech-to-text path (ADR 0013).
+Environment=ORT_DISABLE_TELEMETRY=1
 # One worker: the model and the transcription queue live in one process, and a
 # second worker would load a second model. Threads serve requests while the
 # worker thread transcribes. No --preload: the transcription thread would be
