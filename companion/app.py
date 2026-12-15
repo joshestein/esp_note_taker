@@ -48,7 +48,13 @@ for device_id in devices.registered_ids(DATABASE):
 @app.before_request
 def require_device_token():
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
-    device = devices.authenticate(DEVICES, token) if scheme == "Bearer" else None
+    if scheme != "Bearer" or not token:
+        return "", 401
+    try:
+        device = devices.authenticate(DATABASE, token)
+    except (sqlite3.Error, OSError, ValueError):
+        app.logger.exception("Device registry unavailable")
+        return "", 503
     if device is None:
         return "", 401
     g.device = device.id
