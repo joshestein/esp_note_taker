@@ -1,7 +1,7 @@
 # ESP32-S3 Voice Note Device -- Glossary
 
 ## Capture
-A single audio recording session. Begins on a Record Button press and ends on the next. Stored as one WAV file on the SD card. Discarded if shorter than 2 seconds.
+A single audio recording session. Begins on a Record Button press and ends on the next. A Capture can start before the first Sync and whenever the clock is untrusted or unavailable. Its recording time may be unknown. Stored as one WAV file on the SD card. Discarded if shorter than 2 seconds.
 
 ## Broken Capture
 A Capture with no usable audio. Caught on the device at Finalizing, or on the Companion at transcription.
