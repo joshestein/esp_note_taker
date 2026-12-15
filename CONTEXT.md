@@ -50,7 +50,7 @@ What the Record Button does on the Selection. Fires immediately -- no confirmati
 **Designed, not built** (depends on the unbuilt playback path). The Menu card listing existing Captures newest-first, one at a time. The Record Button plays the shown Capture through the speaker.
 
 ## Sync (menu card)
-The Menu card that connects to Wi-Fi, pushes Captures to the Companion on the LAN, and pulls Transcripts back. The device's RTC is set here from the Companion's HTTP `Date` header. See ADR 0003, ADR 0006.
+The Menu card that connects to Wi-Fi, pushes Captures to the Companion over the internet, and pulls Transcripts back. The device's RTC is set here from the Companion's HTTP `Date` header. See ADR 0006, ADR 0013.
 
 ## Sync trigger
 Sync is manual: the radio stays off until a Record Button press on the Sync card triggers it. See ADR 0003.
@@ -73,13 +73,13 @@ The single group a Transcript belongs to, determined by its opening Keyword. The
 A User's link to an external service. A User can choose which Categories a Connection receives.
 
 ## Companion
-The program on the paired computer that receives Captures, transcribes them (local speech-to-text), stores them, and serves Transcripts back. From the firmware's side, just an HTTP endpoint honoring the Sync handshake. Lives in the `companion/` subtree (Python + Flask). See ADR 0003, ADR 0008.
+The program on the Operator's hosted server that receives Captures, transcribes them there, and serves Transcripts back. One Companion serves many Devices. It keeps each Transcript and deletes the audio after successful transcription. From the firmware's side, just an HTTPS endpoint honoring the Sync handshake. Lives in the `companion/` subtree (Python + Flask). See ADR 0008, ADR 0013.
 
 ## Companion discovery
-How the device locates its Companion on the LAN: it resolves a per-owner mDNS hostname (e.g. `josh-memo.local`, held in the gitignored `wifi_secrets.h`) at sync start. **1:1 invariant:** one Companion serves exactly one device. See ADR 0006.
+How the device locates its Companion: at the start of each Sync it resolves the host of `COMPANION_URL` (held in the gitignored `wifi_secrets.h`) by DNS. See ADR 0013.
 
 ## Sync auth
-A shared bearer token, hardcoded on both sides, sent as `Authorization: Bearer <token>` on every Sync request; the Companion 401s any request missing or carrying the wrong token. Transport is plaintext HTTP for now. See ADR 0006.
+A bearer token unique to each Device, sent as `Authorization: Bearer <token>` on every Sync request over HTTPS. The Companion stores only a hash of it, uses it to identify the Device, and returns 401 for a missing or unknown token. See ADR 0013.
 
 ## Synced folder
 `/sdcard/synced/`. A Capture confirmed-received by the Companion is `rename()`d here from the record folder. Captures are kept, not deleted, after sync. Freeing space is a manual action under the Storage card. See ADR 0003.
@@ -106,13 +106,13 @@ The device state during an active Capture: audio is read from the codec and writ
 The device state after a Capture ends, while the WAV header is patched and the file closed. A Broken Capture caught here (failed write, or a task that never started) is `remove()`d, not saved. Reached only when the record task signals it has stopped (see ADR 0004). Button presses during Finalizing are dropped, not queued.
 
 ## Syncing
-The device state during an active Sync: the radio is on and a dedicated sync task runs the Sync handshake (connect, mDNS resolve, uploads, downloads, disconnect) while the task signals its progress and completion back to the main loop. A top-level peer of Recording State. Entered from the Sync card, which it **leaves** -- the Menu closes when a Sync starts, and the device lands in Idle when it ends, showing the Sync result. Mutually exclusive with recording; button presses are dropped for its duration (no cancel in v1). See ADR 0003, ADR 0006.
+The device state during an active Sync: the radio is on and a dedicated sync task runs the Sync handshake (connect, DNS resolve, uploads, downloads, disconnect) while the task signals its progress and completion back to the main loop. A top-level peer of Recording State. Entered from the Sync card, which it **leaves** -- the Menu closes when a Sync starts, and the device lands in Idle when it ends, showing the Sync result. Mutually exclusive with recording; button presses are dropped for its duration (no cancel in v1). See ADR 0003, ADR 0006.
 
 ## Sync result
 The outcome of a Sync, painted over the Idle screen when the Sync ends. Does **not** expire: the device is genuinely Idle underneath, and the next Record or Menu press acts from Idle and repaints -- so the resting image is the last Sync's outcome, not a plain "ready". Shows **failures, not just successes** ("3 up, 1 down, 2 failed"). An unauthorized Sync (401) reports as such rather than as a generic failure -- it is permanent until reflash, not transient.
 
 ## Session-level failure
-A Sync failure that ends the whole session: Wi-Fi won't connect (no saved network is in range, or the one present won't associate), mDNS won't resolve, or the Companion returns 401. Retrying files against a Companion you cannot reach or are not authorized for is pointless, so the session aborts (radio off, Error Indication, Sync result). Distinct from a **per-file failure**, which is skipped -- see Sync handshake.
+A Sync failure that ends the whole session: Wi-Fi won't connect (no saved network is in range, or the one present won't associate), the Companion can't be found or reached, or it returns 401. Retrying files against a Companion you cannot reach or are not authorized for is pointless, so the session aborts (radio off, Error Indication, Sync result). Distinct from a **per-file failure**, which is skipped -- see Sync handshake.
 
 ## Light Sleep
 The sleep mode used during Idle: CPU paused, RAM retained, GPIO interrupts wake in ~1ms. Entered automatically by `esp_pm` tickless idle (ADR 0010). Worth ~240µA, so Idle still sits at ~2.9mA -- see VBAT latch. See ADR 0001, ADR 0011. Distinct from Deep Sleep.
