@@ -1,6 +1,6 @@
 # One Hosted Companion for All Devices
 
-> **Status: proposed, tentative.** Result of an exploratory design session on 2026-11-16. Nothing is built. ADR 0003 stays in force until this ADR is accepted. If accepted, this ADR supersedes ADR 0003 and replaces the discovery, auth, and 1:1 parts of ADR 0006. The full decision list is in `docs/hosted-companion-plan.md`.
+> **Status: accepted.** Decided in a design session on 2026-11-16. Live since 2026-12-11. Supersedes ADR 0003 and replaces the discovery, auth, and 1:1 parts of ADR 0006. The web page and the new Keyword route are not built yet. The full decision list is in `docs/hosted-companion-plan.md`.
 
 Friends asked for a device. They are not technical: they cannot flash firmware, run a Companion, or keep a computer on at home. So the Operator (the person who runs the Companion, today the project owner) runs one Companion on a rented Linux server. Every device syncs to it over the internet, the Operator's own device included. This reverses ADR 0003, which kept all audio on the LAN.
 
