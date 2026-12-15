@@ -66,6 +66,12 @@ An opening word or phrase that determines a Transcript's Category. Matching igno
 
 Only hesitation sounds ("um") and filler words ("so", "okay") can come before it. A Keyword after other words is ordinary speech. The Transcript does not change.
 
+## Category
+The single group a Transcript belongs to, determined by its opening Keyword. The default Categories are `todo`, `note`, `journal`, `project` and `uncategorised`. A Transcript without a recognised opening Keyword is uncategorised. Every User gets categorisation, even without a Connection.
+
+## Connection
+A User's link to an external service. A User can choose which Categories a Connection receives.
+
 ## Companion
 The program on the paired computer that receives Captures, transcribes them (local speech-to-text), stores them, and serves Transcripts back. From the firmware's side, just an HTTP endpoint honoring the Sync handshake. Lives in the `companion/` subtree (Python + Flask). See ADR 0003, ADR 0008.
 
