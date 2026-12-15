@@ -1,0 +1,67 @@
+name: Companion
+
+on:
+  push:
+    branches: [main]
+    paths: ["companion/**", "!companion/**.md", ".github/workflows/companion.yaml"]
+  pull_request:
+    paths: ["companion/**", "!companion/**.md", ".github/workflows/companion.yaml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: companion
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install dependencies
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip sync --python .venv/bin/python requirements.txt
+      - name: Run tests
+        run: .venv/bin/python -m unittest
+
+  deploy:
+    needs: test
+    # Off until the repository variable COMPANION_DEPLOY is "true".
+    if: github.event_name == 'push' && vars.COMPANION_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    concurrency:
+      group: companion-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Configure SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          REMOTE_KNOWN_HOSTS: ${{ secrets.REMOTE_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          install -d -m 700 ~/.ssh
+          umask 077
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$REMOTE_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONFIG
+          Host vps
+            HostName $VPS_HOST
+            User $VPS_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+          CONFIG
+      # The key can run only companion/deploy/deploy.sh, which takes a commit ID.
+      - name: Deploy
+        run: |
+          # shellcheck disable=SC2029
+          ssh vps "$GITHUB_SHA"
