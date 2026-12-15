@@ -1,99 +1,157 @@
-"""Device registry: one bearer token per device (ADR 0013).
+"""SQLite registry. Each User and their single Device are created together."""
 
-devices.json maps a device id to its record:
-
-    {"josh": {"token_sha256": "<hex>", "keywords": true}}
-
-The file holds the SHA-256 of each token, never a usable token; the device
-holds the token itself (wifi_secrets.h). `keywords` lets that device's
-Transcripts trigger Keywords (ADR 0012). Keywords write to the Operator's own
-apps, so only the Operator's device sets it: a friend's "to do" must never land
-in the Operator's Tasks. Add a device:
-
-    python devices.py add <device-id> [--keywords]
-
-That prints a new token once. Copy it into the device's wifi_secrets.h.
-"""
-
+import argparse
 import hashlib
-import hmac
-import json
 import re
 import secrets
-import sys
+import sqlite3
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
-# A device id becomes a directory name under data/.
-DEVICE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+# Device IDs are directory names. Migrated devices keep their original IDs.
+DEVICE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS devices (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    token_sha256 TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- One Device per User. An index, so the rule can be dropped without a table rebuild.
+CREATE UNIQUE INDEX IF NOT EXISTS one_device_per_user ON devices (user_id);
+"""
 
 
 @dataclass(frozen=True)
 class Device:
-    token_sha256: str
-    keywords: bool = False
+    id: str
+    user_id: str
 
 
 def token_hash(token: str) -> str:
-    # Tokens are 256-bit random values, so a plain hash is enough: there is
-    # nothing to brute-force, unlike a password.
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def load(path: Path) -> dict[str, Device]:
-    """Device id -> record. Raises if the file is missing, empty, or bad."""
-    raw = json.loads(path.read_text())
-    if not isinstance(raw, dict) or not raw:
-        raise ValueError(f"{path}: expected a non-empty object of device id -> record")
-    devices = {}
-    for device, record in raw.items():
-        if not DEVICE_ID.match(device):
-            raise ValueError(f"{path}: bad device id {device!r}")
-        try:
-            devices[device] = Device(**record)
-        except TypeError as e:
-            raise ValueError(f"{path}: bad record for {device!r}: {e}") from None
-        if not isinstance(devices[device].keywords, bool):
-            raise ValueError(f"{path}: keywords must be a boolean for {device!r}")
-        digest = devices[device].token_sha256
-        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
-            raise ValueError(f"{path}: bad token hash for {device!r}")
-    return devices
+def normalize_email(email: str) -> str:
+    email = email.strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+", email):
+        raise ValueError("expected an email address")
+    return email
 
 
-def authenticate(devices: dict[str, Device], token: str) -> str | None:
-    """The device id that owns this token, or None."""
-    presented = token_hash(token)
-    match = None
-    # Compare against every entry, with no early exit, so the time taken does
-    # not depend on which entry matched.
-    for device, record in devices.items():
-        if hmac.compare_digest(presented, record.token_sha256):
-            match = device
-    return match
+def check_id(device_id: str) -> str:
+    if not DEVICE_ID.fullmatch(device_id):
+        raise ValueError("invalid device ID")
+    return device_id
 
 
-def add(path: Path, device: str, keywords: bool = False) -> str:
-    """Register a device with a new token. Returns the token."""
-    if not DEVICE_ID.match(device):
-        raise ValueError("device id: lowercase letters, digits and '-', max 32")
-    raw = json.loads(path.read_text()) if path.exists() else {}
-    if device in raw:
-        raise ValueError(f"{device} already exists in {path}")
+@contextmanager
+def registry(path: Path, *, create: bool = False):
+    # A mistyped path must never create an empty registry during authentication.
+    if create:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    mode = "rwc" if create else "rw"
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode={mode}", uri=True)) as db:
+        db.execute("PRAGMA foreign_keys = ON")
+        if create:
+            db.executescript(SCHEMA)
+        with db:
+            yield db
+
+
+def register(path: Path, email: str, device_id: str, digest: str) -> None:
+    """Insert a new pair, including when importing an existing Device."""
+    email = normalize_email(email)
+    check_id(device_id)
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("invalid token hash")
+    user_id = uuid4().hex
+    with registry(path, create=True) as db:
+        db.execute("INSERT INTO users (id, email) VALUES (?, ?)", (user_id, email))
+        db.execute(
+            "INSERT INTO devices (id, user_id, token_sha256) VALUES (?, ?, ?)",
+            (device_id, user_id, digest),
+        )
+
+
+def add(path: Path, email: str) -> tuple[str, str]:
+    device_id = uuid4().hex
     token = secrets.token_urlsafe(32)
-    raw[device] = {"token_sha256": token_hash(token), "keywords": keywords}
-    tmp = path.with_name(path.name + ".part")
-    tmp.write_text(json.dumps(raw, indent=2) + "\n")
-    tmp.replace(path)
+    register(path, email, device_id, token_hash(token))
+    return device_id, token
+
+
+def rotate_token(path: Path, device_id: str) -> str:
+    check_id(device_id)
+    token = secrets.token_urlsafe(32)
+    with registry(path) as db:
+        result = db.execute("UPDATE devices SET token_sha256 = ? WHERE id = ?", (token_hash(token), device_id))
+        if not result.rowcount:
+            raise ValueError("unknown device ID")
     return token
 
 
-if __name__ == "__main__":
-    args = sys.argv[1:]
-    keywords = "--keywords" in args
-    args = [a for a in args if a != "--keywords"]
-    if len(args) != 2 or args[0] != "add":
-        sys.exit("usage: python devices.py add <device-id> [--keywords]")
-    from config import DEVICES_FILE
+def set_email(path: Path, device_id: str, email: str) -> None:
+    check_id(device_id)
+    email = normalize_email(email)
+    with registry(path) as db:
+        result = db.execute(
+            "UPDATE users SET email = ? WHERE id = (SELECT user_id FROM devices WHERE id = ?)",
+            (email, device_id),
+        )
+        if not result.rowcount:
+            raise ValueError("unknown device ID")
 
-    print(add(DEVICES_FILE, args[1], keywords))
+
+def registered_ids(path: Path) -> list[str]:
+    with registry(path) as db:
+        ids = [check_id(row[0]) for row in db.execute("SELECT id FROM devices")]
+    if not ids:
+        raise ValueError("no registered devices")
+    return ids
+
+
+def authenticate(path: Path, token: str) -> Device | None:
+    if not token:
+        return None
+    with registry(path) as db:
+        row = db.execute("SELECT id, user_id FROM devices WHERE token_sha256 = ?", (token_hash(token),)).fetchone()
+    if row is None:
+        return None
+    return Device(check_id(row[0]), row[1])
+
+
+def main():
+    from config import DATABASE
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("add").add_argument("email")
+    commands.add_parser("rotate-token").add_argument("device_id")
+    change = commands.add_parser("set-email")
+    change.add_argument("device_id")
+    change.add_argument("email")
+    args = parser.parse_args()
+    try:
+        if args.command == "add":
+            device_id, token = add(DATABASE, args.email)
+            print(f"Device ID: {device_id}")
+            print(f"Token: {token}")
+        elif args.command == "rotate-token":
+            print(f"Token: {rotate_token(DATABASE, args.device_id)}")
+        else:
+            set_email(DATABASE, args.device_id, args.email)
+    except (ValueError, OSError, sqlite3.Error) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

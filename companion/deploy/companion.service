@@ -7,7 +7,7 @@
 #   sudo cp deploy/companion.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now companion
 #
-# Layout under /opt/companion: the companion/ source, .venv/, devices.json,
+# Layout under /opt/companion: the companion/ source, .venv/,
 # data/ and hf/ (model cache, ~2.5 GB). Caddy terminates TLS in front of it
 # (see Caddyfile).
 
@@ -21,7 +21,6 @@ User=companion
 Group=companion
 WorkingDirectory=/opt/companion
 Environment=COMPANION_DATA=/opt/companion/data
-Environment=COMPANION_DEVICES=/opt/companion/devices.json
 Environment=HF_HOME=/opt/companion/hf
 Environment=STT_THREADS=2
 # onnxruntime sends usage events to Microsoft by default. Off: no outside vendor

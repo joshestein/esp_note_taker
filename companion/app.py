@@ -4,6 +4,7 @@ from tempfile import NamedTemporaryFile
 from threading import Lock, Thread
 import hashlib
 import os
+import sqlite3
 import traceback
 
 from flask import Flask, g, request, send_from_directory
@@ -11,23 +12,13 @@ from werkzeug.utils import secure_filename
 
 import devices
 import stt
-from config import DATA, DEVICES_FILE, STT_THREADS
-from inbox import is_set_up, send
-from keywords import KEYWORDS, parse
+from config import DATA, DATABASE, STT_THREADS
 
 app = Flask(__name__)
 # Max upload size is 32 MB
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1000 * 1000
 # Longest gap between upload chunks before the upload is treated as dead.
 UPLOAD_STALL_TIMEOUT_S = 30
-
-# One token per device (ADR 0013). Fail closed: no devices file, no server.
-DEVICES = devices.load(DEVICES_FILE)
-
-if any(d.keywords for d in DEVICES.values()):
-    for _service in sorted({k.service for k in KEYWORDS}):
-        if not is_set_up(_service):
-            print(f"{_service} is not set up: its Keywords are off", flush=True)
 
 UPLOAD_COMMIT = Lock()  # One Gunicorn process, multiple upload threads.
 JOBS = Queue()  # (device, capture stem)
@@ -39,14 +30,19 @@ def device_dir(device: str, kind: str) -> Path:
     """data/<device>/<kind>: captures, transcripts or broken.
 
     Capture names are unique for one device only, so every file is filed under
-    the device that sent it. The folders are made at startup.
+    the device that sent it.
     """
     return DATA / device / kind
 
 
-for _device in DEVICES:
-    for _kind in KINDS:
-        device_dir(_device, _kind).mkdir(parents=True, exist_ok=True)
+def ensure_directories(device: str):
+    for kind in KINDS:
+        device_dir(device, kind).mkdir(parents=True, exist_ok=True)
+
+
+# Fail closed before loading the model. New Devices can join between requests.
+for device_id in devices.registered_ids(DATABASE):
+    ensure_directories(device_id)
 
 
 @app.before_request
@@ -54,8 +50,9 @@ def require_device_token():
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
     device = devices.authenticate(DEVICES, token) if scheme == "Bearer" else None
     if device is None:
-        return "", 401  # contract: empty body
-    g.device = device
+        return "", 401
+    g.device = device.id
+    g.user_id = device.user_id
 
 
 @app.route("/transcripts", methods=["GET"])
