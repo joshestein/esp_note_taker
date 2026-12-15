@@ -16,26 +16,58 @@ class UploadsTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        registry = root / "devices.json"
-        self.token = devices.add(registry, "test")
+        self.registry = root / "companion.sqlite3"
+        self.device, self.token = devices.add(self.registry, "test@example.com")
         spec = importlib.util.spec_from_file_location("test_companion_app", Path(__file__).with_name("app.py"))
         self.server = importlib.util.module_from_spec(spec)
         with (
             patch.object(config, "DATA", root),
-            patch.object(config, "DEVICES_FILE", registry),
+            patch.object(config, "DATABASE", self.registry),
             patch("stt.load_model"),
             patch("threading.Thread.start"),
         ):
             spec.loader.exec_module(self.server)
         self.client = self.server.app.test_client()
-        self.wav = root / "test/captures/note_0001.wav"
-        self.txt = root / "test/transcripts/note_0001.txt"
+        self.wav = root / self.device / "captures/note_0001.wav"
+        self.txt = root / self.device / "transcripts/note_0001.txt"
         self.receipt = self.txt.with_suffix(".sha256")
 
     def upload(self, body):
         return self.client.post(
             "/captures/note_0001.wav", data=body, headers={"Authorization": f"Bearer {self.token}"}
         ).status_code
+
+    def test_rotation_and_registry_outage(self):
+        self.txt.write_text("history")
+        headers = {"Authorization": f"Bearer {self.token}"}
+        new = devices.rotate_token(self.registry, self.device)
+        for invalid in ({}, headers, {"Authorization": "Basic invalid"}):
+            response = self.client.get("/transcripts", headers=invalid)
+            self.assertEqual((response.status_code, response.data), (401, b""))
+        headers = {"Authorization": f"Bearer {new}"}
+        self.assertEqual(self.client.get("/transcripts", headers=headers).json, [self.txt.name])
+        self.registry.unlink()
+        with self.assertLogs(self.server.app.logger, "ERROR"):
+            response = self.client.get("/transcripts", headers=headers)
+        self.assertEqual((response.status_code, response.data), (503, b""))
+        self.assertFalse(self.registry.exists())
+
+    def test_new_device_with_same_capture_name_is_isolated(self):
+        self.assertEqual(self.upload(b"first"), 200)
+        _, other = devices.add(self.registry, "other@example.com")
+        headers = {"Authorization": f"Bearer {other}"}
+        response = self.client.post("/captures/note_0001.wav", data=b"second", headers=headers)
+        self.assertEqual(response.status_code, 200)
+        with patch("stt.transcribe", side_effect=["first", "second"]):
+            for _ in range(2):
+                self.server.transcribe_capture(None, *self.server.JOBS.get_nowait())
+        self.txt.with_name("private.txt").write_text("private")
+        self.assertEqual(self.client.get("/transcripts", headers=headers).json, [self.txt.name])
+        self.assertEqual(self.client.get("/transcripts/private.txt", headers=headers).status_code, 404)
+        for token, expected in ((self.token, b"first\n"), (other, b"second\n")):
+            response = self.client.get(f"/transcripts/{self.txt.name}", headers={"Authorization": f"Bearer {token}"})
+            with response:
+                self.assertEqual(response.data, expected)
 
     def test_overlapping_uploads_keep_the_winning_body(self):
         barrier = Barrier(2)
@@ -94,7 +126,7 @@ class UploadsTest(unittest.TestCase):
         self.wav.write_bytes(b"original")
         self.receipt.write_text(hashlib.sha256(b"original").hexdigest())
         self.server.enqueue_pending()
-        self.assertEqual(self.server.JOBS.get_nowait(), ("test", "note_0001"))
+        self.assertEqual(self.server.JOBS.get_nowait(), (self.device, "note_0001"))
         self.assertTrue(self.wav.exists())
 
     def test_recovery_removes_verified_wav_after_transcript_commit(self):
