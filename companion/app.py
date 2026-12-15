@@ -83,28 +83,6 @@ def quarantine(device, capture):
     (device_dir(device, "captures") / f"{capture}.wav").replace(broken / f"{capture}.wav")
 
 
-def send_keyword(device, capture, text):
-    # The Transcript is already committed, so a failure here only logs: it
-    # never makes a Broken Capture and is not retried (ADR 0012).
-    record = DEVICES.get(device)
-    if record is None or not record.keywords:
-        return
-    match = parse(text)
-    if match is None:
-        return
-    keyword = match.keyword
-    try:
-        if send(keyword.service, capture, {"text": match.text, **keyword.fields}):
-            print(f"{keyword.name} from {device}/{capture}: {match.text}", flush=True)
-        else:
-            print(
-                f"{keyword.name} in {device}/{capture} skipped: {keyword.service} is not set up",
-                flush=True,
-            )
-    except Exception as e:
-        print(f"{keyword.name} in {device}/{capture} failed: {e}", flush=True)
-
-
 def sync_directory(path):
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -150,8 +128,6 @@ def transcribe_capture(model, device, capture):
             quarantine(device, capture)
         except Exception as q:
             print(f"Could not quarantine {device}/{capture}: {q}", flush=True)
-    else:
-        send_keyword(device, capture, text)
 
 
 def transcribe_worker(model):
@@ -206,6 +182,7 @@ def upload_capture(capture):
         sock.settimeout(UPLOAD_STALL_TIMEOUT_S)
 
     try:
+        ensure_directories(g.device)
         with NamedTemporaryFile(dir=captures, suffix=".part", delete=False) as file:
             tmp_name = Path(file.name)
             while chunk := request.stream.read(8192):
