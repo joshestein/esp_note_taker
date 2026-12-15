@@ -25,8 +25,14 @@ A mode, mutually exclusive with recording: no Capture can start while in the Men
 ## Card
 One tile in the Menu: a label plus (except Storage) a single Card action. Built: Sync, Sleep, Power off. Designed, unbuilt: Storage, Recordings. Three cards is the layout's current ceiling at 44px tall; a fourth needs the card height reduced.
 
+## User
+A person registered with the Companion by email when their Device is registered. Each User has exactly one Device and owns their Captures, settings and connections. Captures belong to the User even when someone else wears the Device.
+
+## Device
+A recorder registered to one User for the lifetime of that registration. Lending it changes only the Wearer. A permanent handover requires resetting the recorder and registering it as a new Device. Earlier Captures belong to the original User.
+
 ## Wearer
-The person using the device. Assumed to operate it by feel -- two buttons, an LED, glanceable e-paper -- often without looking closely. Motivates the always-on indicators and the no-confirm Menu.
+The person physically operating a Device at a given moment. The Wearer may be borrowing the Device from its User. Wearers often operate the Device by feel, using two buttons, an LED and a glanceable e-paper display.
 
 ## One-card stepping
 A Menu Button press advances the Selection by exactly one card. Names the step granularity, not the visibility: the Menu shows all cards at once, while the Recordings list (unbounded) would show one Capture at a time. Cards form a ring -- stepping past the last wraps to the first, and never leaves the Menu.
