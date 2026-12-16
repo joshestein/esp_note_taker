@@ -9,6 +9,8 @@ The server half of the ESP32-S3 voice-memo device. Devices upload Captures (WAV)
 
 ## Setup
 
+Register at least one Device before you start the service.
+
 ```sh
 cd companion
 uv venv --python 3.12 --python-preference only-managed .venv
@@ -40,7 +42,6 @@ python devices.py set-email <device-id> new@example.com
 Rotation prints a fresh token for replacement hardware or a lost credential.
 The previous token stops working on the next request. Changing email preserves
 the User ID, token and history. Neither operation requires a restart.
-
 
 `requirements.txt` is a lock made from `requirements.in`:
 
