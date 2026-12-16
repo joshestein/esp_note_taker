@@ -336,7 +336,6 @@ void app_main(void) {
 
   ESP_ERROR_CHECK(app_events_init()); // before any producer can raise a bit
   ESP_ERROR_CHECK(button_init());
-  ESP_ERROR_CHECK(menu_init());
   ESP_ERROR_CHECK(sdcard_init());
   int note_counter = sdcard_scan_max();
   const bool capture_ready = note_counter >= 0;
@@ -372,7 +371,11 @@ void app_main(void) {
   ESP_ERROR_CHECK(esp_pm_configure(&light_sleep_config));
 
   for (;;) {
-    const EventBits_t uxBits = app_events_wait();
+    // Only the Menu waits with a limit, so 0 bits means the Menu timed out. In
+    // the Menu every event is a button press, so each pass through this wait
+    // restarts the limit from the last press.
+    const EventBits_t uxBits = app_events_wait(state == MAIN_MENU ? pdMS_TO_TICKS(MENU_TIMEOUT_MS) : portMAX_DELAY);
+    const bool menu_timed_out = (uxBits == 0);
 
     const app_state_t arrived_in = state;
 
@@ -412,8 +415,7 @@ void app_main(void) {
       display_show_message(sync_phase_text(sync_get_result().phase), false);
     }
 
-    if (((uxBits & MENU_EXIT_BIT) != 0 || (uxBits & MENU_TIMEOUT_BIT) != 0) && (state == MAIN_MENU)) {
-      menu_exit();
+    if (((uxBits & MENU_EXIT_BIT) != 0 || menu_timed_out) && (state == MAIN_MENU)) {
       display_show_idle(battery_level(), true);
       state = IDLE;
     }
@@ -439,7 +441,6 @@ void app_main(void) {
       } else if (state == MAIN_MENU) {
         switch (menu_act()) {
         case MENU_INTENT_SYNC:
-          menu_exit();
           if (sync_start() == ESP_OK) {
             state = SYNCING;
           } else {
@@ -453,7 +454,6 @@ void app_main(void) {
           enter_deep_sleep();
           break;
         case MENU_INTENT_POWER_OFF:
-          menu_exit();
           power_off(); // returns only on USB, where the rail is not ours to cut
           display_show_message("Unplug USB\nto power off", true);
           state = IDLE;
