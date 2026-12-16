@@ -269,7 +269,9 @@ static void enter_deep_sleep(void) {
   const esp_pm_config_t pm_awake = {.max_freq_mhz = 160, .min_freq_mhz = 160, .light_sleep_enable = false};
   ESP_ERROR_CHECK(esp_pm_configure(&pm_awake));
 
-  display_show_deep_sleep();
+  // Full refresh: the panel keeps this image for the whole park, and no later
+  // refresh cleans up partial ghosting.
+  display_show_message("Zzz...", true);
 
   // Triggers are global and the enable calls only OR bits in, so PM's leftover
   // millisecond timer would end the park instantly. Clear it, explicitly, first.
