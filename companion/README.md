@@ -83,6 +83,12 @@ A Capture that fails transcription moves to `data/<device>/broken/`, with the er
 
 The server stops at transcription. Keywords are handled on the Operator's Mac.
 
+## Backup
+
+On the server, `/usr/local/bin/backup-apps` runs every night at 01:30 UTC. It writes the registry and all Transcripts, without audio, to `/var/backups/apps/companion-<date>.tar.gz` and keeps 14 days. The copies are on the same disk. A Transcript deleted on the page stays in them until they expire.
+
+To restore, stop the service, unpack the archive into `/opt/companion/data`, give the files to the `companion` account, and start the service.
+
 ## Transcript page
 
 Each User reads, copies, shares and deletes their own Transcripts at `/`. They sign in with a 6-digit code sent to their registered address. A session lasts one year.
