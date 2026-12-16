@@ -7,6 +7,8 @@ Every way a Capture can end -- the wearer pressing Record again, a mid-record co
 The record button and the end-of-capture signal share **one** FreeRTOS event group, with `CAPTURE_ENDED_BIT` a bit that no button sets -- the record task raises it on exit. `main` blocks in a single wait covering the button bits and `CAPTURE_ENDED_BIT`.
 
 > **Amended:** the group started life inside `button_input` as `button_group`. Once the Menu's timer and the sync task also became producers, four of its seven bits were set by something other than a button, and `sync` had to depend on a GPIO driver merely to name an event. The group and the bits now live in the `app_events` component; producers call `app_events_set()`, `main` calls `app_events_wait()`. This ADR's decision -- *one* group, shared by buttons and lifecycle events -- is unchanged; only its address is.
+>
+> **Amended again:** the Menu timeout is no longer a producer. `app_events_wait()` takes a timeout: `main` passes `MENU_TIMEOUT_MS` while the Menu is open and no limit in every other state, and a return of 0 bits is the Menu timeout. In the Menu every event is a button press, so each wait restarts the limit from the last press. The Menu's timer, `MENU_TIMEOUT_BIT` and `app_events_clear()` are gone. Still one group and one wait.
 
 A stop request and the actual stop are decoupled:
 
