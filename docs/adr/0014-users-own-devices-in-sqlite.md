@@ -2,7 +2,7 @@
 
 > **Status: accepted.** Decided 2026-12-15. Live since 2026-12-15, when the first Device moved from `devices.json`. Extends ADR 0013, which filed Captures under a Device with no owner. Supersedes ADR 0012.
 
-Categories, sign-in and Google Tasks all need to know who owns a Transcript. The Companion therefore records a **User** for each **Device**, in `COMPANION_DATA/companion.sqlite3`. The Operator registers both with one command, and the only personal detail collected is an email address.
+Sign-in and the Transcript page need to know who owns a Transcript. The Companion therefore records a **User** for each **Device**, in `COMPANION_DATA/companion.sqlite3`. The Operator registers both with one command, and the only personal detail collected is an email address.
 
 ## Decisions
 
@@ -11,7 +11,7 @@ Categories, sign-in and Google Tasks all need to know who owns a Transcript. The
 - **Replacement hardware keeps the Device ID.** `rotate-token` covers a lost token, a leaked token and a replaced recorder. The User keeps their history, and the existing `409` rename handles Capture names that a fresh SD card reuses.
 - **A registry fault returns `503`, never `401`.** The firmware treats `401` as permanent until reflash, and `503` as a reason to try again on the next Sync.
 - **Only registration creates the database.** The app opens it with `mode=rw` and refuses to start without a registered Device. Otherwise a wrong path would create an empty registry that rejects every Device.
-- **The Keyword handoff is removed.** It wrote to a folder on the Operator's Mac, so it never worked on the hosted Companion. Its replacement is in `docs/gtasks_plan.md`.
+- **The Keyword handoff is removed.** It wrote to a folder on the Operator's Mac, so it never worked on the hosted Companion. ADR 0015 replaces it.
 
 ## Considered Options
 
