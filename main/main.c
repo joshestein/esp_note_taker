@@ -167,10 +167,22 @@ static void record_task(void *arg) {
   vTaskDelete(NULL);
 }
 
+typedef enum {
+  CAPTURE_STARTED,     // caller moves to RECORDING
+  CAPTURE_SCAN_FAILED, // no timestamp name, and the card scan for the counter failed
+  CAPTURE_FAILED,      // the file or the record task could not be made
+} capture_start_t;
+
 // Opens the next WAV file, turns on the Recording Indicator, and spawns the
-// record task. Returns true on success (caller should move to RECORDING) or
-// false on any failure (state stays IDLE, nothing left dangling).
-static bool start_capture(int *note_counter) {
+// record task. On any failure the state stays IDLE and nothing is left
+// dangling.
+static capture_start_t start_capture(void) {
+  // Highest note_NNNN on the card, for the fallback name. -1 until the first
+  // fallback of this boot scans the card: a timestamped Capture never needs it,
+  // so the usual wake-to-record path pays for no scan (ADR 0009). A failed scan
+  // leaves -1, so the next fallback scans again.
+  static int note_counter = -1;
+
   struct tm utc;
   char name[sizeof("note_YYYYMMDD_HHMMSS.wav")];
   char archived[sizeof(SYNCED_DIR) + sizeof(name)];
@@ -182,12 +194,19 @@ static bool start_capture(int *note_counter) {
     timestamped = access(path, F_OK) != 0 && access(archived, F_OK) != 0;
   }
   if (!timestamped) {
-    snprintf(path, sizeof(path), NOTE_FILENAME_FMT, *note_counter + 1);
+    if (note_counter < 0) {
+      note_counter = sdcard_scan_max();
+      if (note_counter < 0) {
+        // Fail closed: a guessed number can reuse a name that is already taken.
+        return CAPTURE_SCAN_FAILED;
+      }
+    }
+    snprintf(path, sizeof(path), NOTE_FILENAME_FMT, note_counter + 1);
   }
   esp_err_t open_err = wav_open(path);
   if (open_err != ESP_OK) {
     ESP_LOGE(TAG, "Failed to open WAV file: %s", esp_err_to_name(open_err));
-    return false;
+    return CAPTURE_FAILED;
   }
 
   is_recording = true;
@@ -201,13 +220,13 @@ static bool start_capture(int *note_counter) {
     remove(path);
     is_recording = false;
     gpio_set_level(LED_PIN, 1); // Turn off LED
-    return false;
+    return CAPTURE_FAILED;
   }
 
   if (!timestamped) {
-    ++(*note_counter);
+    ++note_counter;
   }
-  return true;
+  return CAPTURE_STARTED;
 }
 
 // The sync task reports phases and counts; turn them into words. Keeps the
@@ -337,8 +356,6 @@ void app_main(void) {
   ESP_ERROR_CHECK(app_events_init()); // before any producer can raise a bit
   ESP_ERROR_CHECK(button_init());
   ESP_ERROR_CHECK(sdcard_init());
-  int note_counter = sdcard_scan_max();
-  const bool capture_ready = note_counter >= 0;
   ESP_ERROR_CHECK(audio_bsp_init());
   ESP_ERROR_CHECK(pcf85063_init());
   ESP_ERROR_CHECK(battery_init());
@@ -347,14 +364,15 @@ void app_main(void) {
 
   // On a Record-Button wake, start the Capture immediately without waiting for
   // display initialisation
-  if (wake_to_record && capture_ready && start_capture(&note_counter)) {
+  const capture_start_t wake_capture = wake_to_record ? start_capture() : CAPTURE_FAILED;
+  if (wake_capture == CAPTURE_STARTED) {
     state = RECORDING;
   }
 
   ESP_ERROR_CHECK(display_init(battery_level()));
   if (state == RECORDING) {
     display_show_recording();
-  } else if (wake_to_record && !capture_ready) {
+  } else if (wake_capture == CAPTURE_SCAN_FAILED) {
     display_show_message("SD scan failed", true);
   }
 
@@ -430,11 +448,12 @@ void app_main(void) {
     if ((uxBits & RECORD_BUTTON_BIT) != 0) {
       ESP_LOGI(TAG, "Record button pressed");
       if (state == IDLE) {
-        if (!capture_ready) {
-          display_show_message("SD scan failed", true);
-        } else if (start_capture(&note_counter)) {
+        const capture_start_t started = start_capture();
+        if (started == CAPTURE_STARTED) {
           state = RECORDING;
           display_show_recording();
+        } else if (started == CAPTURE_SCAN_FAILED) {
+          display_show_message("SD scan failed", true);
         }
       } else if (state == RECORDING) {
         is_recording = false;
