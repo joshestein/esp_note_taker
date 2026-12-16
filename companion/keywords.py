@@ -39,7 +39,8 @@ class Keyword:
 
 
 KEYWORDS = [
-    Keyword("to do", r"to[\s-]?do", "gtasks-sync", strip_period=True),
+    # Speech-to-text sometimes hears "two do" or "too do".
+    Keyword("to do", r"(?:to|too|two)[\s-]?do", "gtasks-sync", strip_period=True),
     Keyword("note", r"note", "keep-sync"),
     Keyword("project", r"projects?", "keep-sync", {"append_to": PROJECTS_NOTE}, strip_period=True),
 ]
