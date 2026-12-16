@@ -72,8 +72,8 @@ def send_code(address: str, code: str):
     message["Date"] = formatdate()
     message["Message-ID"] = make_msgid(domain=config.SMTP_USER.partition("@")[2])
     message.set_content(
-        f"{code} is your sign-in code. It works once, for 10 minutes.\n\n"
-        "If you did not ask for it, ignore this email. Nobody can sign in without the code.\n"
+        f"{code} is your sign-in code.\n\n"
+        "If you did not ask for it, ignore this email.\n"
     )
     with smtplib.SMTP(config.SMTP_HOST, 587, timeout=20) as smtp:
         smtp.starttls(context=ssl.create_default_context())
