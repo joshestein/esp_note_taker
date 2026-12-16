@@ -89,8 +89,10 @@ void epaper_driver_display::spi_port_init() {
 
 void epaper_driver_display::read_busy() {
   int busy = lcd_spi_data.busy;
-  while (gpio_get_level((gpio_num_t)busy) == 1) {
-    vTaskDelay(pdMS_TO_TICKS(5)); // LOW: idle, HIGH: busy
+  while (gpio_get_level((gpio_num_t)busy) == 1) { // LOW: idle, HIGH: busy
+    // One tick, not pdMS_TO_TICKS(5): that rounds down to 0 at a 10 ms tick,
+    // and vTaskDelay(0) is a yield that never lets the CPU idle.
+    vTaskDelay(1);
   }
 }
 
