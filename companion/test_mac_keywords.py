@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import keywords
 import mac_keywords
 
 
@@ -59,7 +60,7 @@ class MacKeywordsTest(unittest.TestCase):
             self.inbox("keep-sync"),
             {
                 "b.json": {"text": "call the vet.", "capture": "b"},
-                "c.json": {"text": "voice diary", "capture": "c", "append_to": mac_keywords.PROJECTS_NOTE},
+                "c.json": {"text": "voice diary", "capture": "c", "append_to": keywords.PROJECTS_NOTE},
             },
         )
         self.assertTrue((self.services / "gtasks-sync/queue/sync-now").exists())

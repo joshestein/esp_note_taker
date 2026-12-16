@@ -1,6 +1,6 @@
 import unittest
 
-from keywords import PROJECTS_NOTE, parse
+from keywords import parse
 
 CASES = [
     # to do
@@ -14,6 +14,10 @@ CASES = [
     ("To do; buy milk", ("to do", "buy milk")),
     ("To do! Buy milk", ("to do", "Buy milk")),
     ("To do… buy milk", ("to do", "buy milk")),
+    ("Two do send the email.", ("to do", "send the email")),
+    ("Too do, buy milk", ("to do", "buy milk")),
+    ("Two dozen eggs", None),
+    ("Two dogs ran past.", None),
     ("Today I bought milk.", None),
     ("To-dos for the week", None),
     ("To double-check the invoice, ask Sam.", None),
@@ -42,6 +46,9 @@ CASES = [
     ("Uhm... So, okay, to do: call Sam", ("to do", "call Sam")),
     ("Hmm. Well, to-do uh buy um eggs", ("to do", "buy eggs")),
     ("To do, er, ask Sam about the umbrella", ("to do", "ask Sam about the umbrella")),
+    ("To do, buy 5 mm screws.", ("to do", "buy 5 mm screws")),
+    ("To do, take Sam to the ER.", ("to do", "take Sam to the ER")),
+    ("Er, to do, mm, call Sam", ("to do", "call Sam")),
     ("Um, note, the vet called.", ("note", "the vet called.")),
     ("Okay, project: voice diary", ("project", "voice diary")),
     ("So I like eggs", None),
@@ -61,18 +68,6 @@ class ParseTest(unittest.TestCase):
         for text, expected in CASES:
             with self.subTest(text=text):
                 self.assertEqual(result(text), expected)
-
-    def test_routing(self):
-        cases = {
-            "To do, buy milk": ("gtasks-sync", {}),
-            "Note, buy milk": ("keep-sync", {}),
-            "Project, buy milk": ("keep-sync", {"append_to": PROJECTS_NOTE}),
-        }
-        for text, expected in cases.items():
-            with self.subTest(text=text):
-                match = parse(text)
-                assert match is not None
-                self.assertEqual((match.keyword.service, match.keyword.fields), expected)
 
 
 if __name__ == "__main__":

@@ -19,16 +19,6 @@ KEYCHAIN_ITEM = "companion-device-token"
 HANDLED = Path(__file__).resolve().parent / "transcripts"
 SERVICES = Path.home() / "Library" / "Application Support"
 
-# The "Projects #programming" checklist. By id, so a rename does not break it.
-PROJECTS_NOTE = "180fa389fa9.b34e92fae734d2f3"
-
-# Keyword: (service, extra inbox fields)
-ROUTES = {
-    "to do": ("gtasks-sync", {}),
-    "note": ("keep-sync", {}),
-    "project": ("keep-sync", {"append_to": PROJECTS_NOTE}),
-}
-
 
 def read_token() -> str:
     command = ["security", "find-generic-password", "-s", KEYCHAIN_ITEM, "-w"]
@@ -49,13 +39,15 @@ def write_atomic(path: Path, text: str):
 
 def send(match: keywords.Match, capture: str) -> str:
     """Write the memo to its service's inbox (format: ADR 0012). Returns the service."""
-    service, fields = ROUTES[match.keyword.name]
+    service = match.keyword.service
     inbox, queue = SERVICES / service / "inbox", SERVICES / service / "queue"
     # Both first: a failure after the inbox write would send the memo again.
     for folder in (inbox, queue):
         if not folder.is_dir():
             raise FileNotFoundError(f"{folder} is missing")
-    write_atomic(inbox / f"{capture}.json", json.dumps({"text": match.text, "capture": capture, **fields}))
+    write_atomic(
+        inbox / f"{capture}.json", json.dumps({"text": match.text, "capture": capture, **match.keyword.fields})
+    )
     (queue / "sync-now").touch()
     return service
 

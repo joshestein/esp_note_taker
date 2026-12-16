@@ -1,14 +1,18 @@
-"""Keyword parsing: a Transcript that starts with a Keyword goes to another app (ADR 0012).
+"""Keyword parsing: a Transcript that starts with a Keyword goes to another app (ADR 0015).
 
-No I/O and no model, so tests can import this without loading app.py.
+Used on the Operator's Mac by mac_keywords.py. The server does not use it.
 """
 
 import re
 from dataclasses import dataclass, field
 
 # Hesitation sounds ("Uh", "Um,", "Hmm..."): meaningless anywhere, so removed
-# everywhere, with their trailing punctuation.
-_DISFLUENCY = re.compile(r"\b(?:u+h+|u+m+|uhm+|e+r+m+|e+r+|a+h+|h+m+|m+m+)\b[,.…!?]*\s*", re.IGNORECASE)
+# everywhere, with their trailing punctuation. Two are also real words: "ER" in
+# capitals and "mm" after a number ("5 mm") stay.
+_DISFLUENCY = re.compile(
+    r"\b(?:u+h+|u+m+|uhm+|e+r+m+|(?-i:[Ee]e*r+)|a+h+|h+m+|(?<!\d[\s-])m+m+)\b[,.…!?]*\s*",
+    re.IGNORECASE,
+)
 
 # Discourse words: meaningless only at the start ("So, to do ..."), not in the
 # middle ("I like eggs").
