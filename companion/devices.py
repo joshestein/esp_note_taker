@@ -128,6 +128,19 @@ def set_email(path: Path, device_id: str, email: str) -> None:
         )
         if not result.rowcount:
             raise ValueError("unknown device ID")
+    # Whoever signed in with the old address must not stay signed in.
+    sign_out(path, device_id)
+
+
+def sign_out(path: Path, device_id: str) -> None:
+    """End all page sessions of the Device's User, and cancel any unused code."""
+    check_id(device_id)
+    with registry(path) as db:
+        row = db.execute("SELECT user_id FROM devices WHERE id = ?", (device_id,)).fetchone()
+        if row is None:
+            raise ValueError("unknown device ID")
+        db.execute("DELETE FROM sessions WHERE user_id = ?", row)
+        db.execute("UPDATE login_codes SET guesses_left = 0 WHERE user_id = ?", row)
 
 
 def registered_ids(path: Path) -> list[str]:
@@ -155,6 +168,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("add").add_argument("email")
     commands.add_parser("rotate-token").add_argument("device_id")
+    commands.add_parser("sign-out").add_argument("device_id")
     change = commands.add_parser("set-email")
     change.add_argument("device_id")
     change.add_argument("email")
@@ -166,6 +180,8 @@ def main():
             print(f"Token: {token}")
         elif args.command == "rotate-token":
             print(f"Token: {rotate_token(DATABASE, args.device_id)}")
+        elif args.command == "sign-out":
+            sign_out(DATABASE, args.device_id)
         else:
             set_email(DATABASE, args.device_id, args.email)
     except (ValueError, OSError, sqlite3.Error) as exc:
