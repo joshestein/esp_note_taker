@@ -12,10 +12,12 @@
 
 static const char *TAG = "display_bsp";
 
-// The flush glue renders LVGL's RGB565 buffer and thresholds each pixel to
-// black/white, so keep LV_COLOR_DEPTH at 16 to match this arithmetic.
-#define BYTES_PER_PIXEL (LV_COLOR_FORMAT_GET_SIZE(LV_COLOR_FORMAT_RGB565))
-#define BUFF_SIZE (EPD_WIDTH * EPD_HEIGHT * BYTES_PER_PIXEL)
+// LVGL renders straight to 1 bit per pixel (LV_COLOR_FORMAT_I1): rows of
+// EPD_WIDTH / 8 bytes, MSB first, 1 = white. That is the panel's own RAM
+// layout, so a flush is one copy. LVGL keeps an 8-byte palette in front of the
+// pixels.
+#define I1_PALETTE_BYTES 8
+#define BUFF_SIZE (EPD_BUFFER_LEN + I1_PALETTE_BYTES)
 
 static epaper_driver_display *driver = NULL;
 
@@ -48,18 +50,10 @@ static lv_obj_t *message_screen = NULL;
 // flush; both run on the same (calling) task, since paints are synchronous.
 static bool full_refresh_pending = false;
 
-// LVGL v9 flush callback, lifted from 10_LVGL_V9_Test. Converts the rendered
-// RGB565 area to 1-bit black/white and pushes it via a partial refresh.
+// LVGL v9 flush callback. The render mode is FULL, so `px` is always the whole
+// screen. Pushes it via a partial refresh, or a full one if requested.
 static void flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
-  uint16_t *buffer = (uint16_t *)px;
-  driver->EPD_Clear();
-  for (int y = area->y1; y <= area->y2; y++) {
-    for (int x = area->x1; x <= area->x2; x++) {
-      uint8_t color = (*buffer < 0x7fff) ? DRIVER_COLOR_BLACK : DRIVER_COLOR_WHITE;
-      driver->EPD_DrawColorPixel(x, y, color);
-      buffer++;
-    }
-  }
+  driver->EPD_SetImage(px + I1_PALETTE_BYTES);
   if (full_refresh_pending) {
     full_refresh_pending = false;
     // EPD_Init_Partial() left the panel on the partial LUT for good, so
@@ -230,13 +224,12 @@ esp_err_t display_init(int initial_level) {
   ESP_ERROR_CHECK_WITHOUT_ABORT(gpio_config(&pwr));
   gpio_set_level((gpio_num_t)EPD_PWR_PIN, 0);
 
-  // 2. Construct the driver and enter partial-refresh mode. The order matters:
-  //    partial refresh (EPD_DisplayPart, used by flush_cb) diffs the new-image
-  //    RAM against the panel's OLD-image RAM (cmd 0x26). Only
-  //    EPD_DisplayPartBaseImage populates that old RAM, and it does so with the
-  //    full waveform (EPD_TurnOnDisplay, 0xc7) -- giving both the clean boot
-  //    flash and the base image. EPD_Init_Partial then swaps the LUT to the
-  //    partial waveform, so it must run AFTER the base image is laid.
+  // 2. Construct the driver: SPI and GPIO only, no panel traffic. The first
+  //    flush (step 4) initialises the panel. Partial refresh (EPD_DisplayPart)
+  //    diffs the new-image RAM against the panel's OLD-image RAM (cmd 0x26).
+  //    Only EPD_DisplayPartBaseImage populates that old RAM, and it does so
+  //    with the full waveform -- giving both the clean boot flash and the base
+  //    image. So the first paint must be a full refresh.
   custom_lcd_spi_t cfg = {
       .cs = EPD_CS_PIN,
       .dc = EPD_DC_PIN,
@@ -248,10 +241,6 @@ esp_err_t display_init(int initial_level) {
       .buffer_len = EPD_BUFFER_LEN,
   };
   driver = new epaper_driver_display(EPD_WIDTH, EPD_HEIGHT, cfg);
-  driver->EPD_Init();
-  driver->EPD_Clear();
-  driver->EPD_DisplayPartBaseImage();
-  driver->EPD_Init_Partial();
 
   // 3. Bring up LVGL and register the display.
   lv_init();
@@ -259,6 +248,7 @@ esp_err_t display_init(int initial_level) {
   display = disp;
   lv_display_set_flush_cb(disp, flush_cb);
   lv_tick_set_cb(tick_cb);
+  lv_display_set_color_format(disp, LV_COLOR_FORMAT_I1); // before set_buffers: it sizes the stride
 
   uint8_t *buf = (uint8_t *)heap_caps_malloc(BUFF_SIZE, MALLOC_CAP_SPIRAM);
   if (buf == NULL) {
@@ -271,6 +261,7 @@ esp_err_t display_init(int initial_level) {
   build_recording_screen();
   lv_screen_load(idle_screen);
 
+  // 4. First paint: initialises the panel and lays the base image (see step 2).
   full_refresh_pending = true;
   lv_refr_now(display);
 
