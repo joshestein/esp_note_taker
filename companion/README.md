@@ -36,7 +36,8 @@ Use the printed Device ID with these commands:
 
 ```sh
 python devices.py rotate-token <device-id>
-python devices.py set-email <device-id> new@example.com
+python devices.py set-email <device-id> new@example.com  # also signs the User out
+python devices.py sign-out <device-id>                   # ends all page sessions
 ```
 
 Rotation prints a fresh token for replacement hardware or a lost credential.
@@ -65,7 +66,9 @@ For a fresh Linux deployment, set `UV_PYTHON_INSTALL_DIR=/opt/companion/python` 
 
 Production: `deploy/companion.service` (systemd, gunicorn) behind `deploy/Caddyfile` (TLS). Use one gunicorn worker: the model and the transcription queue live in one process.
 
-Settings (all optional, see `.env.example`): `COMPANION_DATA`, `STT_THREADS`.
+Settings (see `.env.example`): `COMPANION_DATA`, `STT_THREADS`, and the mail account for sign-in codes. On the server, the mail settings are in `/etc/companion.env` (owner root, mode 600).
+
+Pushing a change in `companion/` to `main` tests and deploys it. `deploy.sh`, the systemd unit and the Caddyfile are not deployed: install those by hand.
 
 ## What it does
 
@@ -79,6 +82,14 @@ A background worker transcribes one Capture at a time, in pieces of at most 60 s
 A Capture that fails transcription moves to `data/<device>/broken/`, with the error in `<name>.err`. To retry: move the WAV back to `data/<device>/captures/`, delete the `.err`, restart.
 
 The server stops at transcription. Keywords are handled on the Operator's Mac.
+
+## Transcript page
+
+Each User reads, copies, shares and deletes their own Transcripts at `/`. They sign in with a 6-digit code sent to their registered address. A session lasts one year.
+
+- Delete removes the server's copy only. The Device keeps the audio, and the text if a Sync has downloaded it. If not, the text is lost. The `.sha256` record stays.
+- A code lasts 10 minutes and allows 5 guesses. Each User can get 10 codes a day.
+- To try it on the Mac, register a Device in a test `COMPANION_DATA` and set `PRINT_LOGIN_CODES=1`. Codes then print to the terminal. Use `localhost` in Chrome: Safari refuses the cookie without HTTPS.
 
 ## Keywords on the Mac
 
