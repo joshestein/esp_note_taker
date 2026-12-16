@@ -458,9 +458,6 @@ void app_main(void) {
           display_show_message("Unplug USB\nto power off", true);
           state = IDLE;
           break;
-        case MENU_INTENT_NONE:
-          ESP_LOGW(TAG, "No action for selected menu item");
-          break;
         }
       }
       // SYNCING: press dropped (no sync cancel in v1).

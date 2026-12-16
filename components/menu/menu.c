@@ -1,39 +1,37 @@
 #include "menu.h"
 
 #include "display_bsp.h"
-#include "esp_log.h"
 
-static const char *TAG = "menu";
-
-static const char *const CARD_LABELS[] = {
-    "Sync",
-    "Sleep",
-    "Power off",
+// One row per card, in display order. To add a card, add a row here and handle
+// its intent in main.c.
+static const struct {
+  const char *label;
+  menu_intent_t intent;
+} CARDS[] = {
+    {"Sync", MENU_INTENT_SYNC},
+    {"Sleep", MENU_INTENT_SLEEP},
+    {"Power off", MENU_INTENT_POWER_OFF},
 };
-#define CARD_COUNT ((int)(sizeof(CARD_LABELS) / sizeof(CARD_LABELS[0])))
+#define CARD_COUNT ((int)(sizeof(CARDS) / sizeof(CARDS[0])))
 
 static int selection = 0;
 
+static void paint(void) {
+  const char *labels[CARD_COUNT];
+  for (int i = 0; i < CARD_COUNT; i++) {
+    labels[i] = CARDS[i].label;
+  }
+  display_show_menu(labels, CARD_COUNT, selection);
+}
+
 void menu_enter(void) {
   selection = 0;
-  display_show_menu(CARD_LABELS, CARD_COUNT, selection);
+  paint();
 }
 
 void menu_step(void) {
   selection = (selection + 1) % CARD_COUNT;
-  display_show_menu(CARD_LABELS, CARD_COUNT, selection);
+  paint();
 }
 
-menu_intent_t menu_act(void) {
-  switch (selection) {
-  case 0:
-    return MENU_INTENT_SYNC;
-  case 1:
-    return MENU_INTENT_SLEEP;
-  case 2:
-    return MENU_INTENT_POWER_OFF;
-  default:
-    ESP_LOGE(TAG, "No action for card %d", selection);
-    return MENU_INTENT_NONE;
-  }
-}
+menu_intent_t menu_act(void) { return CARDS[selection].intent; }
