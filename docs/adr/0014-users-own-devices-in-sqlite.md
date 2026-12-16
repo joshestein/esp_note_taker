@@ -1,6 +1,6 @@
 # Users Own Devices, in a SQLite Registry
 
-> **Status: accepted.** Decided 2026-12-15. The code is written. Deployment and the migration from `devices.json` are pending (see `companion/README.md`). Extends ADR 0013, which filed Captures under a Device with no owner. Supersedes ADR 0012.
+> **Status: accepted.** Decided 2026-12-15. Live since 2026-12-15, when the first Device moved from `devices.json`. Extends ADR 0013, which filed Captures under a Device with no owner. Supersedes ADR 0012.
 
 Categories, sign-in and Google Tasks all need to know who owns a Transcript. The Companion therefore records a **User** for each **Device**, in `COMPANION_DATA/companion.sqlite3`. The Operator registers both with one command, and the only personal detail collected is an email address.
 
