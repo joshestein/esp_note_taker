@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Memos{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('page.static', filename='icon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('page.static', filename='page.css') }}">
+</head>
+<body>
+{% block body %}{% endblock %}
+</body>
+</html>

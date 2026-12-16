@@ -1,0 +1,77 @@
+/* The Device's e-paper screen: cool grey, dark ink, and the filled recording circle. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#dfe3e0, #16201f);
+  --ink: light-dark(#1d2b2a, #dfe3e0);
+  --faded: light-dark(#4d5c5a, #9dadaa);
+  --field: light-dark(#f3f5f3, #22302e);
+  --danger: light-dark(#a3271b, #f0988d);
+  --rounded: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: 1.5rem 1.25rem 5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.125rem/1.55 system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1, h2, button, label { font-family: var(--rounded); }
+h1 { font-size: 2rem; font-weight: 700; line-height: 1.2; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+button {
+  min-height: 2.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.primary { padding-inline: 1.5rem; background: var(--ink); color: var(--paper); }
+.quiet { padding-inline: 0.75rem; background: none; color: var(--faded); }
+.quiet:hover { color: var(--ink); }
+.secondary { padding-inline: 1.125rem; border: 1px solid var(--faded); background: var(--field); color: var(--ink); }
+.secondary.danger { color: var(--danger); }
+.secondary:hover { border-color: currentColor; }
+.secondary:active { background: var(--paper); }
+.error { color: var(--danger); font-weight: 600; }
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2rem;
+}
+
+article { margin-bottom: 2.5rem; }
+article h2 { color: var(--faded); font-size: 1rem; font-weight: 600; line-height: 1.5rem; }
+header .quiet { margin-right: -0.75rem; }
+.text { overflow-wrap: anywhere; white-space: pre-line; }
+.actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+#empty, #message { margin-bottom: 2rem; }
+
+.dot { width: 2rem; height: 2rem; border-radius: 50%; background: var(--ink); }
+.sign-in { display: grid; gap: 1.25rem; max-width: 24rem; padding-top: 12vh; }
+.sign-in form { display: grid; gap: 0.5rem; justify-items: start; }
+.sign-in form .quiet { margin-left: -0.75rem; }
+label { font-weight: 600; }
+input {
+  width: 100%;
+  min-height: 3rem;
+  margin-bottom: 0.5rem;
+  padding-inline: 0.875rem;
+  border: 2px solid var(--faded);
+  border-radius: 0.5rem;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+.code { font-size: 1.5rem; font-variant-numeric: tabular-nums; letter-spacing: 0.2em; }

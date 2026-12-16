@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Sign in to your memos{% endblock %}
+{% block body %}
+<main class="sign-in">
+  <span class="dot" aria-hidden="true"></span>
+  <h1>Your memos</h1>
+  <p>Enter the email address your recorder is registered to. You will get a code to sign in.</p>
+  <form method="post" action="/sign-in">
+    <label for="email">Email address</label>
+    <input id="email" name="email" type="email" autocomplete="email" required autofocus>
+    <button class="primary">Email me a code</button>
+  </form>
+</main>
+{% endblock %}

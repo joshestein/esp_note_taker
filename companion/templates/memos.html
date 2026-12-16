@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block body %}
+<header>
+  <h1>Memos</h1>
+  <form method="post" action="/sign-out"><button class="quiet">Sign out</button></form>
+</header>
+<main>
+  <p id="message" class="error" role="alert" hidden></p>
+  <p id="empty"{% if memos %} hidden{% endif %}>No memos yet. Record one, then choose Sync on your recorder.</p>
+  {% for memo in memos %}
+  <article data-stem="{{ memo.stem }}">
+    <h2><time datetime="{{ memo.recorded.isoformat() }}">{{ memo.recorded.strftime("%-d %B %Y, %H:%M") }} UTC</time></h2>
+    <p class="text">{{ memo.text }}</p>
+    <div class="actions" hidden>
+      <button class="secondary" data-action="copy">Copy</button>
+      <button class="secondary" data-action="share">Share</button>
+      <button class="secondary danger" data-action="delete">Delete</button>
+    </div>
+  </article>
+  {% endfor %}
+</main>
+<script src="{{ url_for('page.static', filename='page.js') }}" type="module"></script>
+{% endblock %}
