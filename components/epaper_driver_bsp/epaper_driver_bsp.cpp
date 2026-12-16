@@ -226,7 +226,10 @@ void epaper_driver_display::EPD_Init() {
   EPD_SetLut(WF_Full_1IN54);
 }
 
-void epaper_driver_display::EPD_SetImage(const uint8_t *image) { memcpy(buffer, image, lcd_spi_data.buffer_len); }
+void epaper_driver_display::EPD_Clear() {
+  int buffer_len = lcd_spi_data.buffer_len;
+  memset(buffer, 0xff, buffer_len);
+}
 
 void epaper_driver_display::EPD_DisplayPartBaseImage() {
   int buffer_len = lcd_spi_data.buffer_len;
@@ -276,4 +279,19 @@ void epaper_driver_display::EPD_DisplayPart() {
   assert(buffer);
   writeBytes(buffer, 5000);
   EPD_TurnOnDisplayPart();
+}
+
+void epaper_driver_display::EPD_DrawColorPixel(uint16_t x, uint16_t y, uint8_t color) {
+  if (x >= Width || y >= Height) {
+    ESP_LOGE("EPD", "Out of bounds pixel: (%d,%d)", x, y);
+    return;
+  }
+
+  uint16_t index = y * 25 + (x >> 3); // 25是200/8
+  uint8_t bit = 7 - (x & 0x07);
+  if (color == DRIVER_COLOR_WHITE) {
+    buffer[index] |= (0x01 << bit);
+  } else {
+    buffer[index] &= ~(0x01 << bit);
+  }
 }
