@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Runs mac_keywords.py on the Operator's Mac (ADR 0015). Install: see README.md. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>local.companion-keywords</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/joshstein/Documents/programming/esp/companion/.venv/bin/python</string>
+		<string>/Users/joshstein/Documents/programming/esp/companion/mac_keywords.py</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StartInterval</key>
+	<integer>300</integer>
+	<key>StandardErrorPath</key>
+	<string>/Users/joshstein/Library/Logs/companion-keywords.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/joshstein/Library/Logs/companion-keywords.log</string>
+</dict>
+</plist>

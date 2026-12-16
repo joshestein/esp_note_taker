@@ -78,7 +78,22 @@ A background worker transcribes one Capture at a time, in pieces of at most 60 s
 
 A Capture that fails transcription moves to `data/<device>/broken/`, with the error in `<name>.err`. To retry: move the WAV back to `data/<device>/captures/`, delete the `.err`, restart.
 
-The hosted Companion stops at transcription. The legacy Mac Inbox handoff has been removed.
+The server stops at transcription. Keywords are handled on the Operator's Mac.
+
+## Keywords on the Mac
+
+`mac_keywords.py` downloads new Transcripts to `transcripts/` every five minutes and sends the ones with a Keyword to the `gtasks-sync` or `keep-sync` inbox (ADR 0015). To install:
+
+```sh
+security add-generic-password -U -s companion-device-token -a companion -w  # asks for the Device token
+cp deploy/local.companion-keywords.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.companion-keywords.plist
+```
+
+- Run the first command again after `rotate-token`.
+- `transcripts/` is the record of what was sent. If it is missing or empty, the script stops. Restore it from the server's Transcripts: any that are absent are sent again.
+- To send a memo again, delete its file from `transcripts/`.
+- Log: `~/Library/Logs/companion-keywords.log`. It holds names, never memo text.
 
 ## Tests
 
