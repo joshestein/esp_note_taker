@@ -8,7 +8,6 @@
 typedef enum {
   DRIVER_COLOR_WHITE = 0xff,
   DRIVER_COLOR_BLACK = 0x00,
-  FONT_BACKGROUND = DRIVER_COLOR_WHITE,
 } COLOR_IMAGE;
 
 typedef struct {
@@ -44,7 +43,6 @@ private:
   void SPI_SendByte(uint8_t data);
   void EPD_SendData(uint8_t data);
   void EPD_SendCommand(uint8_t command);
-  void writeBytes(uint8_t *buffer, int len);
   void writeBytes(const uint8_t *buffer, int len);
   void EPD_SetWindows(uint16_t Xstart, uint16_t Ystart, uint16_t Xend, uint16_t Yend);
   void EPD_SetCursor(uint16_t Xstart, uint16_t Ystart);
@@ -56,9 +54,8 @@ public:
   epaper_driver_display(int width, int height, custom_lcd_spi_t _lcd_spi_data);
   ~epaper_driver_display();
 
-  void EPD_Init();    /* 墨水屏初始化 */
-  void EPD_Clear();   /* 清空屏幕 */
-  void EPD_Display(); /* 刷buffer到墨水屏 */
+  void EPD_Init();  /* 墨水屏初始化 */
+  void EPD_Clear(); /* 清空屏幕 */
 
   /*局部刷新*/
   void EPD_DisplayPartBaseImage();

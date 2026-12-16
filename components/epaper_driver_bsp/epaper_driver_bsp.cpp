@@ -1,8 +1,6 @@
 #include "epaper_driver_bsp.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
-#include <math.h>
-#include <stdio.h>
 #include <string.h>
 
 #include "esp_heap_caps.h"
@@ -120,19 +118,6 @@ void epaper_driver_display::EPD_SendCommand(uint8_t command) {
   set_cs_1();
 }
 
-void epaper_driver_display::writeBytes(uint8_t *buffer, int len) {
-  set_dc_1();
-  set_cs_0();
-  esp_err_t ret;
-  spi_transaction_t t;
-  memset(&t, 0, sizeof(t));
-  t.length = 8 * len;
-  t.tx_buffer = buffer;
-  ret = spi_device_polling_transmit(spi, &t); // Transmit!
-  assert(ret == ESP_OK);
-  set_cs_1();
-}
-
 void epaper_driver_display::writeBytes(const uint8_t *buffer, int len) {
   set_dc_1();
   set_cs_0();
@@ -242,14 +227,6 @@ void epaper_driver_display::EPD_Init() {
 void epaper_driver_display::EPD_Clear() {
   int buffer_len = lcd_spi_data.buffer_len;
   memset(buffer, 0xff, buffer_len);
-}
-
-void epaper_driver_display::EPD_Display() {
-  int buffer_len = lcd_spi_data.buffer_len;
-  EPD_SendCommand(0x24);
-  assert(buffer);
-  writeBytes(buffer, buffer_len);
-  EPD_TurnOnDisplay();
 }
 
 void epaper_driver_display::EPD_DisplayPartBaseImage() {
