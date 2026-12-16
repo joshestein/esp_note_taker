@@ -6,9 +6,6 @@ Implementation checklist for the voice-memo recording flow. See `CONTEXT.md` for
 
 - [ ] PSRAM ring/double buffer between codec read and SD write (absorbs SD write stalls)
 
-## State machine (replace stub in `main.c`)
-
-
 ## Reliability
 
 - [ ] 2-second minimum Capture: discard whole Capture if shorter (measure in bytes, 64,000 = 2s mono). **Mechanic undecided** -- see Open below
