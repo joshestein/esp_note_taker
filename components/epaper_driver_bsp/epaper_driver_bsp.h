@@ -4,12 +4,6 @@
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 
-/* Display color */
-typedef enum {
-  DRIVER_COLOR_WHITE = 0xff,
-  DRIVER_COLOR_BLACK = 0x00,
-} COLOR_IMAGE;
-
 typedef struct {
   uint8_t cs;
   uint8_t dc;
