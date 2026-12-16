@@ -337,7 +337,6 @@ void app_main(void) {
   ESP_ERROR_CHECK(app_events_init()); // before any producer can raise a bit
   ESP_ERROR_CHECK(button_init());
   ESP_ERROR_CHECK(menu_init());
-  ESP_ERROR_CHECK(sync_init());
   ESP_ERROR_CHECK(sdcard_init());
   int note_counter = sdcard_scan_max();
   const bool capture_ready = note_counter >= 0;

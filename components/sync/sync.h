@@ -28,8 +28,6 @@ typedef struct {
   int failed; // per-file failures, skipped and left for the next sync
 } sync_result_t;
 
-esp_err_t sync_init(void);
-
 // Spawns the sync task and returns immediately
 esp_err_t sync_start(void);
 
