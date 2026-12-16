@@ -48,13 +48,15 @@ public:
   epaper_driver_display(int width, int height, custom_lcd_spi_t _lcd_spi_data);
   ~epaper_driver_display();
 
-  void EPD_Init();  /* 墨水屏初始化 */
-  void EPD_Clear(); /* 清空屏幕 */
+  void EPD_Init(); /* 墨水屏初始化 */
+
+  // Copies one full frame into the driver's buffer: 1 bit per pixel, rows of
+  // Width / 8 bytes, MSB first, 1 = white. The next EPD_Display* call sends it.
+  void EPD_SetImage(const uint8_t *image);
 
   /*局部刷新*/
   void EPD_DisplayPartBaseImage();
   void EPD_Init_Partial();
   void EPD_DisplayPart();
-  void EPD_DrawColorPixel(uint16_t x, uint16_t y, uint8_t color);
 };
 #endif
