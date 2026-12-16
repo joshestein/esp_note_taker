@@ -26,7 +26,7 @@ A mode, mutually exclusive with recording: no Capture can start while in the Men
 One tile in the Menu: a label plus (except Storage) a single Card action. Built: Sync, Sleep, Power off. Designed, unbuilt: Storage, Recordings. Three cards is the layout's current ceiling at 44px tall; a fourth needs the card height reduced.
 
 ## User
-A person registered with the Companion by email when their Device is registered. Each User has exactly one Device and owns their Captures, settings and connections. Captures belong to the User even when someone else wears the Device.
+A person registered with the Companion by email when their Device is registered. Each User has exactly one Device and owns their Captures. Captures belong to the User even when someone else wears the Device.
 
 ## Device
 A recorder registered to one User for the lifetime of that registration. Lending it changes only the Wearer. A permanent handover requires resetting the recorder and registering it as a new Device. Earlier Captures belong to the original User.
@@ -62,15 +62,9 @@ The two-phase sync, device always the HTTP client. Upload: POST each unsynced Ca
 The plain-text transcription of a Capture, produced by the Companion and sent back on a later sync (eventually-consistent). Paired to its WAV by filename stem. The device only holds Transcripts (and may show a one-line preview on the Recordings card); it provides no full on-device reader. See ADR 0003.
 
 ## Keyword
-An opening word or phrase that determines a Transcript's Category. Matching ignores case. “To do”, “todo” and “to-do” all mean the same thing.
+An opening word that sends a Transcript to another app: “to do”, “note” or “project”. Matching ignores case. “To do”, “todo” and “to-do” all mean the same thing, and so do the mishearings “two do” and “too do”. Keywords apply only to the Operator's Transcripts and are handled on the Operator's Mac, not by the Companion. See ADR 0015.
 
 Only hesitation sounds ("um") and filler words ("so", "okay") can come before it. A Keyword after other words is ordinary speech. The Transcript does not change.
-
-## Category
-The single group a Transcript belongs to, determined by its opening Keyword. The default Categories are `todo`, `note`, `journal`, `project` and `uncategorised`. A Transcript without a recognised opening Keyword is uncategorised. Every User gets categorisation, even without a Connection.
-
-## Connection
-A User's link to an external service. A User can choose which Categories a Connection receives.
 
 ## Companion
 The program on the Operator's hosted server that receives Captures, transcribes them there, and serves Transcripts back. One Companion serves many Devices. It keeps each Transcript and deletes the audio after successful transcription. From the firmware's side, just an HTTPS endpoint honoring the Sync handshake. Lives in the `companion/` subtree (Python + Flask). See ADR 0008, ADR 0013.
