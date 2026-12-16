@@ -18,8 +18,6 @@ static const char *TAG = "sdcard_bsp";
 #define SDMMC_CLK_PIN GPIO_NUM_39
 #define SDMMC_CMD_PIN GPIO_NUM_41
 
-sdmmc_card_t *card_host = NULL;
-
 static void ensure_dir(const char *path) {
   if (mkdir(path, 0777) != 0 && errno != EEXIST) {
     ESP_LOGW(TAG, "Failed to create %s: %s", path, strerror(errno));
@@ -40,7 +38,8 @@ esp_err_t sdcard_init(void) {
   slot_config.cmd = SDMMC_CMD_PIN;
   slot_config.d0 = SDMMC_D0_PIN;
 
-  esp_err_t err = esp_vfs_fat_sdmmc_mount(SD_MOUNT_POINT, &host, &slot_config, &mount_config, &card_host);
+  sdmmc_card_t *card = NULL;
+  esp_err_t err = esp_vfs_fat_sdmmc_mount(SD_MOUNT_POINT, &host, &slot_config, &mount_config, &card);
   if (err != ESP_OK) {
     return err;
   }
