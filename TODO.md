@@ -17,7 +17,7 @@ Implementation checklist for the voice-memo recording flow. See `CONTEXT.md` for
 
 - [ ] **Verify on battery (USB tethering perturbs both):** inline current drops toward the ~1-2mA of ADR 0001; GPIO17 survives (alive + wakes on both buttons); recording round-trips cleanly (playback not pitch-shifted -> I2S rate correct under APB=160). `esp_pm_dump_locks()` shows no lock in Idle. `CONFIG_ESP_SLEEP_DEBUG=y` for sleep/wake transition logs
 - [ ] **Dev ergonomics:** reflashing while PM is on can fail auto-reset ("No serial data received") -- a sleeping chip won't take the USB-Serial-JTAG reset. Recover via manual download mode (hold BOOT/Record = GPIO0, tap EN, release). If it gets tedious, delay `esp_pm_configure()` a few seconds after boot so esptool can catch the chip awake
-- [ ] **`read_busy` has no timeout** (`epaper_driver_bsp.cpp:123`): any panel stall becomes an infinite loop, as the watchdog above showed. Bound the wait and surface a failure instead of hanging
+- [ ] **`read_busy` has no timeout** (`epaper_driver_bsp.cpp`): any panel stall becomes an infinite loop, as the watchdog above showed. Bound the wait and surface a failure instead of hanging
 
 ## Open design decisions
 
