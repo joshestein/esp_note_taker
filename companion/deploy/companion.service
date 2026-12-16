@@ -23,6 +23,9 @@ WorkingDirectory=/opt/companion
 Environment=COMPANION_DATA=/opt/companion/data
 Environment=HF_HOME=/opt/companion/hf
 Environment=STT_THREADS=2
+# SMTP_HOST, SMTP_USER and SMTP_PASSWORD for sign-in codes. Owned by root, mode
+# 600. Without it, Sync works but nobody can sign in to the page.
+EnvironmentFile=-/etc/companion.env
 # onnxruntime sends usage events to Microsoft by default. Off: no outside vendor
 # in the speech-to-text path (ADR 0013).
 Environment=ORT_DISABLE_TELEMETRY=1
