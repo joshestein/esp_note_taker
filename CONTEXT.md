@@ -62,7 +62,7 @@ The two-phase sync, device always the HTTP client. Upload: POST each unsynced Ca
 The plain-text transcription of a Capture, produced by the Companion and sent back on a later sync (eventually-consistent). Paired to its WAV by filename stem. The device only holds Transcripts (and may show a one-line preview on the Recordings card); it provides no full on-device reader. See ADR 0003.
 
 ## Keyword
-An opening word that sends a Transcript to another app: “to do”, “note” or “project”. Matching ignores case. “To do”, “todo” and “to-do” all mean the same thing, and so do the mishearings “two do” and “too do”. Keywords apply only to the Operator's Transcripts and are handled on the Operator's Mac, not by the Companion. See ADR 0015.
+An opening word that sends a Transcript to another app: “to do”, “note” or “project”. Matching ignores case. “To do”, “todo” and “to-do” all mean the same thing, and so do the mishearings “two do” and “too do”. Only the Operator has Keywords, and the Operator's Mac handles them, not the Companion. See ADR 0015.
 
 Only hesitation sounds ("um") and filler words ("so", "okay") can come before it. A Keyword after other words is ordinary speech. The Transcript does not change.
 
