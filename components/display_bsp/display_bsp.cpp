@@ -19,7 +19,7 @@ static const char *TAG = "display_bsp";
 
 static epaper_driver_display *driver = NULL;
 
-// Held so display_show_deep_sleep can force a synchronous refresh through it.
+// Held so each paint can force a synchronous refresh through it.
 static lv_display_t *display = NULL;
 
 // Screens built once at init and swapped with lv_screen_load, rather than
@@ -27,7 +27,6 @@ static lv_display_t *display = NULL;
 // path.
 static lv_obj_t *idle_screen = NULL;
 static lv_obj_t *recording_screen = NULL;
-static lv_obj_t *deep_sleep_screen = NULL;
 
 // The Battery ring's five segments, held on the (build-once) idle_screen so the
 // level can be re-applied on each Idle repaint without rebuilding the screen.
@@ -222,16 +221,6 @@ static void build_recording_screen(void) {
   lv_obj_align_to(label, circle, LV_ALIGN_OUT_BOTTOM_MID, 0, 12);
 }
 
-static void build_deep_sleep_screen(void) {
-  deep_sleep_screen = lv_obj_create(NULL);
-  set_white_background(deep_sleep_screen);
-
-  lv_obj_t *label = lv_label_create(deep_sleep_screen);
-  lv_label_set_text(label, "Zzz...");
-  lv_obj_set_style_text_color(label, lv_color_black(), LV_PART_MAIN);
-  lv_obj_center(label);
-}
-
 esp_err_t display_init(int initial_level) {
   // 1. Power the panel. EPD_PWR_PIN is active-low (LOW = on); without this the
   //    driver's BUSY wait never releases.
@@ -280,7 +269,6 @@ esp_err_t display_init(int initial_level) {
 
   build_idle_screen(initial_level);
   build_recording_screen();
-  build_deep_sleep_screen();
   lv_screen_load(idle_screen);
 
   full_refresh_pending = true;
@@ -291,17 +279,10 @@ esp_err_t display_init(int initial_level) {
 
 // Every paint is synchronous: lv_refr_now renders and runs flush_cb on THIS
 // task, and flush_cb blocks on the panel's BUSY line, so a display_show_*
-// returns only once the panel has finished updating. That matters most here --
-// the caller cuts power as soon as this returns, so a deferred flush would park
-// the panel half-written, and that garbage is what persists (e-paper holds its
-// image with no power). Full refresh, because there is no next refresh to clean
-// up partial ghosting.
-void display_show_deep_sleep(void) {
-  full_refresh_pending = true;
-  lv_screen_load(deep_sleep_screen);
-  lv_refr_now(display);
-}
-
+// returns only once the panel has finished updating. That matters most before
+// a park or power-off -- the caller cuts power as soon as the paint returns, so
+// a deferred flush would leave the panel half-written, and that garbage is what
+// persists (e-paper holds its image with no power).
 void display_show_recording(void) {
   full_refresh_pending = false;
   lv_screen_load(recording_screen);
