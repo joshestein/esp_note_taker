@@ -29,7 +29,7 @@ const actions = {
   },
 
   async delete(article) {
-    if (!confirm("Delete this memo from the server? Your recorder keeps its own copy.")) return;
+    if (!confirm("Delete this memo from the server? If your recorder has not downloaded the text yet, the text is lost.")) return;
     const response = await fetch(`/memos/${article.dataset.stem}`, { method: "DELETE" });
     if (response.status === 401) return location.reload(); // signed out: show the sign-in form
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
