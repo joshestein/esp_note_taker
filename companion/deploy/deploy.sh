@@ -36,7 +36,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/new" "$work/old"
 git -C "$REPO" archive "$commit:companion" | tar -xf - -C "$work/new"
-cp "$APP"/*.py "$APP/requirements.txt" "$work/old/"
+mkdir -p "$APP/templates" "$APP/static"
+cp -r "$APP"/*.py "$APP/requirements.txt" "$APP/templates" "$APP/static" "$work/old/"
 
 healthy() {
     # The model loads before the port opens. A request without a token gets 401.
@@ -48,8 +49,8 @@ healthy() {
 }
 
 activate() {
-    rm -f "$APP"/*.py &&
-        cp "$1"/*.py "$1/requirements.txt" "$APP/" &&
+    rm -rf "$APP"/*.py "$APP/templates" "$APP/static" &&
+        cp -r "$1"/*.py "$1/requirements.txt" "$1/templates" "$1/static" "$APP/" &&
         uv pip sync --no-config --quiet --python "$APP/.venv/bin/python" "$APP/requirements.txt" &&
         sudo -n /usr/bin/systemctl restart companion.service &&
         healthy
