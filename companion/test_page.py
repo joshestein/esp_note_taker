@@ -185,6 +185,14 @@ class PageTest(unittest.TestCase):
         with self.client.get("/static/page.css", **HTTPS) as css:
             self.assertEqual(css.status_code, 200)
 
+    def test_email_has_the_code_as_text_and_html(self):
+        with patch.object(config, "SMTP_USER", "memo@example.com"), self.app.app_context():
+            message = page.code_email("ann@example.com", "012345")
+        self.assertEqual((message["From"], message["To"]), ("Memos <memo@example.com>", "ann@example.com"))
+        self.assertNotIn("012345", message["Subject"])  # a lock screen shows the subject
+        for kind in ("plain", "html"):
+            self.assertIn("012345", message.get_body((kind,)).get_content())
+
     def test_registry_holds_no_codes_or_tokens(self):
         client = self.sign_in()
         cookie = client.get_cookie(page.COOKIE, domain="memo.example.com").value

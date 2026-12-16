@@ -6,11 +6,11 @@ import ssl
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 from threading import Thread
 
-from flask import Blueprint, current_app, redirect, render_template, request
+from flask import Blueprint, Flask, current_app, redirect, render_template, request
 
 import config
 import login
@@ -61,31 +61,40 @@ def current_device():
     return login.session_device(current_app.config["DATABASE"], token) if token else None
 
 
-def send_code(address: str, code: str):
-    if config.PRINT_LOGIN_CODES:
-        print(f"Sign-in code for {address}: {code}", flush=True)
-        return
+def code_email(address: str, code: str) -> EmailMessage:
     message = EmailMessage()
-    message["Subject"] = "Your sign-in code for your memos"
-    message["From"] = config.SMTP_USER
+    message["Subject"] = "Your code to open your memos"
+    message["From"] = formataddr(("Memos", config.SMTP_USER))
     message["To"] = address
     message["Date"] = formatdate()
     message["Message-ID"] = make_msgid(domain=config.SMTP_USER.partition("@")[2])
     message.set_content(
-        f"{code} is your sign-in code.\n\n"
-        "If you did not ask for it, ignore this email.\n"
+        "Hello!\n\n"
+        "Your memos are ready for you. Enter this code to open them:\n\n"
+        f"{code}\n\n"
+        "Did you not ask for this? You can ignore this email. "
+        "Nobody can open your memos without the code.\n"
     )
+    message.add_alternative(render_template("email.html", code=code), subtype="html")
+    return message
+
+
+def send_code(address: str, code: str):
+    if config.PRINT_LOGIN_CODES:
+        print(f"Sign-in code for {address}: {code}", flush=True)
+        return
     with smtplib.SMTP(config.SMTP_HOST, 587, timeout=20) as smtp:
         smtp.starttls(context=ssl.create_default_context())
         smtp.login(config.SMTP_USER, config.SMTP_PASSWORD)
-        smtp.send_message(message)
+        smtp.send_message(code_email(address, code))
 
 
-def send_code_logged(logger, address: str, code: str):
-    try:
-        send_code(address, code)
-    except Exception:
-        logger.exception("Could not send a sign-in code")
+def send_code_logged(app: Flask, address: str, code: str):
+    with app.app_context():  # a thread has none, and the email is a template
+        try:
+            send_code(address, code)
+        except Exception:
+            app.logger.exception("Could not send a sign-in code")
 
 
 @blueprint.after_request
@@ -110,7 +119,8 @@ def request_code():
     email = request.form.get("email", "").strip()
     if created := login.create_code(current_app.config["DATABASE"], email):
         # In the background: waiting for the mail server would show that the address is registered.
-        Thread(target=send_code_logged, args=(current_app.logger, *created), daemon=True).start()
+        app = current_app._get_current_object()  # the real app, not this request's proxy
+        Thread(target=send_code_logged, args=(app, *created), daemon=True).start()
     # A redirect, so that a reload does not ask for a new code and cancel this one.
     response = redirect("/sign-in/code", 303)
     response.set_cookie(
