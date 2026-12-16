@@ -36,6 +36,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/new" "$work/old"
 git -C "$REPO" archive "$commit:companion" | tar -xf - -C "$work/new"
+# A commit from before the Transcript page has neither folder.
+mkdir -p "$work/new/templates" "$work/new/static"
 mkdir -p "$APP/templates" "$APP/static"
 cp -r "$APP"/*.py "$APP/requirements.txt" "$APP/templates" "$APP/static" "$work/old/"
 
