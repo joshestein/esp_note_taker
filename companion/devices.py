@@ -27,6 +27,19 @@ CREATE TABLE IF NOT EXISTS devices (
 );
 -- One Device per User. An index, so the rule can be dropped without a table rebuild.
 CREATE UNIQUE INDEX IF NOT EXISTS one_device_per_user ON devices (user_id);
+-- Transcript page sign-in (login.py). Times are Unix seconds.
+CREATE TABLE IF NOT EXISTS login_codes (
+    id INTEGER PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    code_sha256 TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    guesses_left INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_sha256 TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    expires_at INTEGER NOT NULL
+);
 """
 
 
@@ -65,6 +78,12 @@ def registry(path: Path, *, create: bool = False):
             db.executescript(SCHEMA)
         with db:
             yield db
+
+
+def add_missing_tables(path: Path) -> None:
+    """Bring an existing registry up to date. Fails if there is no registry."""
+    with registry(path) as db:
+        db.executescript(SCHEMA)
 
 
 def register(path: Path, email: str, device_id: str, digest: str) -> None:

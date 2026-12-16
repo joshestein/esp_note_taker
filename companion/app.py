@@ -11,10 +11,13 @@ from flask import Flask, g, request, send_from_directory
 from werkzeug.utils import secure_filename
 
 import devices
+import page
 import stt
 from config import DATA, DATABASE, STT_THREADS
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder=None)  # page.py serves its own static files
+app.config.update(DATA=DATA, DATABASE=DATABASE)
+app.register_blueprint(page.blueprint)
 # Max upload size is 32 MB
 app.config["MAX_CONTENT_LENGTH"] = 32 * 1000 * 1000
 # Longest gap between upload chunks before the upload is treated as dead.
@@ -43,10 +46,13 @@ def ensure_directories(device: str):
 # Fail closed before loading the model. New Devices can join between requests.
 for device_id in devices.registered_ids(DATABASE):
     ensure_directories(device_id)
+devices.add_missing_tables(DATABASE)
 
 
 @app.before_request
 def require_device_token():
+    if request.blueprint == page.blueprint.name:
+        return None  # the page checks its own sessions
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
     if scheme != "Bearer" or not token:
         return "", 401
